@@ -62,10 +62,10 @@ function WatchlistSection({
           <button
             type="button"
             onClick={() => router.push('/watchlist')}
-            className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
+            className="px-3 py-1.5 rounded-xl text-amber-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
             title="View All Watchlist Items"
           >
-            <span>All</span>
+            <span>View All</span>
             <ChevronRight size={14} />
           </button>
 

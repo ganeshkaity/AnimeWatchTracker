@@ -3,10 +3,10 @@
 import React, { useState, useEffect, useMemo, memo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Plus, ChevronRight, Clock, X, Layers, ExternalLink } from 'lucide-react';
+import { CalendarDays, ChevronRight, Clock, X, Layers, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
-  getUpcoming7Days,
+  getCurrentWeekDays,
   getWeeklySchedule,
   subscribeSchedule,
   getDayAllItems,
@@ -41,7 +41,7 @@ function ThisWeekSection() {
   const router = useRouter();
   const { currentUser } = useAuth();
   const [schedule, setSchedule] = useState(() => getWeeklySchedule());
-  const upcomingDays = useMemo(() => getUpcoming7Days(), []);
+  const weekDays = useMemo(() => getCurrentWeekDays(), []);
   const [dayModal, setDayModal] = useState(null); // { day, items, totalMinutes }
 
   useEffect(() => {
@@ -84,16 +84,16 @@ function ThisWeekSection() {
 
         <Link
           href="/schedule"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-white transition-colors px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-white transition-colors px-2.5 py-1"
         >
           <span>Manage</span>
           <ChevronRight size={14} />
         </Link>
       </div>
 
-      {/* Upcoming 7 Days Row (Horizontally scrollable on mobile, 7-col grid on sm+) */}
+      {/* Current Week Row (Sunday – Saturday) */}
       <div className="flex sm:grid sm:grid-cols-7 gap-2.5 sm:gap-3 overflow-x-auto sm:overflow-visible no-scrollbar smooth-scroll-gpu px-1 py-1 -mx-1 sm:mx-0 sm:p-0">
-        {upcomingDays.map((day) => {
+        {weekDays.map((day) => {
           const daySchedule = schedule?.[day.id];
           const items = getDayAllItems(daySchedule);
           const primaryItem = items[0] || null;
@@ -150,10 +150,8 @@ function ThisWeekSection() {
                   </div>
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center text-gray-500 group-hover:text-gray-300 transition-colors">
-                    <div className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-white/[0.12] flex items-center justify-center mb-1 transition-colors">
-                      <Plus size={14} />
-                    </div>
-                    <span className="text-[10px] font-medium">Add</span>
+                    <CalendarDays size={16} className="mb-1.5 opacity-60 group-hover:opacity-90 transition-opacity" />
+                    <span className="text-[10px] font-medium leading-tight">No schedule</span>
                   </div>
                 )}
 

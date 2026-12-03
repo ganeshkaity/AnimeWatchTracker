@@ -3,7 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { getLocalManga, getLocalChapters } from '../../utils/localStore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { useAuth } from '../../context/AuthContext';
+import { getLocalManga, getLocalChapters, setLocalChapters } from '../../utils/localStore';
 import { naturalChapterSort } from '../../pages/MangaDetail';
 import { Loader2 } from 'lucide-react';
 
@@ -23,6 +26,7 @@ export default function ReaderPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { currentUser } = useAuth();
 
   const mangaId = params?.slug;
   const filePathParam = searchParams.get('path');
@@ -37,47 +41,72 @@ export default function ReaderPage() {
   const [loading, setLoading] = useState(!filePathParam);
 
   useEffect(() => {
-    if (mangaId) {
-      const chs = getLocalChapters(mangaId);
-      if (chs && chs.length > 0) {
-        const sorted = [...chs].sort((a, b) => naturalChapterSort(a, b, true));
-        setChapters(sorted);
+    let cancelled = false;
+    const loadChapters = async () => {
+      if (!mangaId) return;
+
+      let manga = getLocalManga(mangaId);
+      let chs = getLocalChapters(mangaId) || [];
+
+      if ((!chs || chs.length === 0 || !manga) && currentUser?.uid && db) {
+        try {
+          if (!manga) {
+            const mSnap = await getDoc(doc(db, 'users', currentUser.uid, 'mangas', mangaId));
+            if (mSnap.exists()) {
+              manga = { id: mSnap.id, ...mSnap.data() };
+            }
+          }
+          if (!chs || chs.length === 0) {
+            const snap = await getDocs(collection(db, 'users', currentUser.uid, 'mangas', mangaId, 'chapters'));
+            const dbChs = [];
+            snap.forEach((d) => dbChs.push({ id: d.id, ...d.data() }));
+            if (dbChs.length > 0) {
+              chs = dbChs;
+              setLocalChapters(mangaId, dbChs);
+            }
+          }
+        } catch (_) {}
       }
-    }
-  }, [mangaId]);
 
-  useEffect(() => {
-    if (filePathParam) {
-      setResolvedPath(filePathParam);
-      if (titleParam) setResolvedTitle(titleParam);
-      if (chapterTitleParam) setResolvedChapterTitle(chapterTitleParam);
-      setLoading(false);
-      return;
-    }
+      if (cancelled) return;
 
-    if (mangaId) {
-      const manga = getLocalManga(mangaId);
-      const chs = getLocalChapters(mangaId);
-
-      if (manga) {
+      if (manga && !titleParam) {
         setResolvedTitle(manga.title || 'Manga');
       }
 
       if (chs && chs.length > 0) {
         const sorted = [...chs].sort((a, b) => naturalChapterSort(a, b, true));
         setChapters(sorted);
-        const targetChapter = chapterIdParam
-          ? sorted.find((c) => c.id === chapterIdParam) || sorted[0]
-          : sorted[0];
 
-        if (targetChapter) {
-          setResolvedPath(targetChapter.filePath);
-          setResolvedChapterTitle(targetChapter.name || targetChapter.title || '');
+        if (!filePathParam) {
+          const targetChapter = chapterIdParam
+            ? sorted.find((c) => c.id === chapterIdParam || c.name === chapterIdParam) || sorted[0]
+            : (sorted.find((c) => !c.isRead && !c.isWatched) || sorted[0]);
+
+          if (targetChapter) {
+            setResolvedPath(targetChapter.filePath || '');
+            setResolvedChapterTitle(targetChapter.name || targetChapter.title || '');
+          }
         }
       }
+
+      if (!filePathParam) {
+        setLoading(false);
+      }
+    };
+
+    if (filePathParam) {
+      setResolvedPath(filePathParam);
+      if (titleParam) setResolvedTitle(titleParam);
+      if (chapterTitleParam) setResolvedChapterTitle(chapterTitleParam);
       setLoading(false);
     }
-  }, [mangaId, filePathParam, chapterIdParam, titleParam, chapterTitleParam]);
+
+    loadChapters();
+    return () => {
+      cancelled = true;
+    };
+  }, [mangaId, filePathParam, chapterIdParam, titleParam, chapterTitleParam, currentUser?.uid]);
 
   // Compute current chapter index to determine previous and next chapters
   const currentChapterIndex = chapters.findIndex((c) => 
@@ -97,11 +126,25 @@ export default function ReaderPage() {
     router.push(`/reader/${mangaId}?chapter=${encodeURIComponent(targetCh.id || targetCh.name)}&path=${encodeURIComponent(targetCh.filePath)}&title=${encodeURIComponent(resolvedTitle)}&chapterTitle=${encodeURIComponent(targetCh.name || targetCh.title || '')}`);
   };
 
-  if (loading || !resolvedPath) {
+  if (loading) {
     return (
       <div className="fixed inset-0 bg-[#0d1117] flex flex-col items-center justify-center text-white gap-4 p-6">
         <Loader2 className="animate-spin text-purple-500" size={36} />
         <span className="text-xs text-gray-400 font-mono">Loading chapter...</span>
+      </div>
+    );
+  }
+
+  if (!resolvedPath) {
+    return (
+      <div className="fixed inset-0 bg-[#0d1117] flex flex-col items-center justify-center text-white gap-4 p-6">
+        <h2 className="text-base font-bold text-gray-200">No readable chapters found</h2>
+        <button
+          onClick={() => router.push(mangaId ? `/manga/${mangaId}` : '/')}
+          className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white cursor-pointer"
+        >
+          Back to Manga
+        </button>
       </div>
     );
   }

@@ -105,7 +105,6 @@ function UpcomingMoviesSection({
     <section ref={sentinelRef} id="upcoming-movies" className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Film size={18} className="text-amber-400" />
           <h2 className="text-lg sm:text-xl font-extrabold tracking-wide text-white">
             Upcoming Movies
           </h2>

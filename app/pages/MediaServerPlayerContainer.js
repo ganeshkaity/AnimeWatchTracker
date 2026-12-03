@@ -98,7 +98,7 @@ export default function MediaServerPlayerContainer({
       )}
 
       {/* ── Main Area (Padded so player cards sit cleanly below nav bar without overlap) ── */}
-      <main className={`flex-1 w-full overflow-x-hidden transition-all duration-300 ${theatreMode ? 'pt-0' : 'pt-14 sm:pt-16'}`}>
+      <main className={`flex-1 w-full overflow-x-hidden transition-all duration-300 ${theatreMode ? 'pt-0' : 'pt-14 lg:pt-16'}`}>
         {currentEpisode ? (
           <MediaServerPlayer
             animeId={animeId}

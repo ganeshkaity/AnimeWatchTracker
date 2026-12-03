@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import { collection, query, onSnapshot, writeBatch, doc, deleteDoc, updateDoc, setDoc, getDocs, getDoc } from 'firebase/firestore';
+import { collection, query, onSnapshot, writeBatch, doc, deleteDoc, updateDoc, setDoc, getDocs, getDoc, getCountFromServer } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
@@ -15,9 +15,9 @@ import {
   getLocalAudioStories, setLocalAudioStories, upsertLocalAudioStory, deleteLocalAudioStory,
   getLocalAudioTracks, setLocalAudioTracks,
   getLocalMovies, setLocalMovies, upsertLocalMovie, deleteLocalMovie,
-  getLocalWebseries, setLocalWebseries, upsertLocalWebseries, deleteLocalWebseries, setLocalWebseriesEpisodes,
+  getLocalWebseries, setLocalWebseries, upsertLocalWebseries, deleteLocalWebseries, getLocalWebseriesEpisodes, setLocalWebseriesEpisodes,
   getLocalWatchlist, setLocalWatchlist, upsertLocalWatchlist, deleteLocalWatchlist,
-  addToDirtyQueue, getUserId, getVaultIdSet
+  addToDirtyQueue, getUserId, getVaultIdSet, isVaultReady
 } from '../utils/localStore';
 import {
   Plus, Search, Settings, FolderOpen, Loader2, Play,
@@ -58,6 +58,7 @@ import {
   getMangaFolderCover,
   GENRES_LIST,
   getHeroSlides,
+  isPlaceholderHeroDescription,
 } from '../components/dashboard/utils/dashboardHelpers';
 
 // Re-export getAnimeProgressPercent for external compatibility
@@ -142,25 +143,42 @@ export default function Dashboard({ onSelectAnime }) {
   // Secret Vault, Achievements & Shortcuts Modal States
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [vaultVersion, setVaultVersion] = useState(0);
+  const [vaultReady, setVaultReady] = useState(() => (typeof window !== 'undefined' ? isVaultReady() : false));
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
 
   useEffect(() => {
-    const onVaultChange = () => setVaultVersion((v) => v + 1);
-    window.addEventListener('vault_items_updated', onVaultChange);
-    return () => window.removeEventListener('vault_items_updated', onVaultChange);
+    const syncVaultState = () => {
+      setVaultVersion((v) => v + 1);
+      setVaultReady(isVaultReady());
+    };
+    // Run once on mount in case initial sync state changed before listener attached
+    syncVaultState();
+    window.addEventListener('vault_items_updated', syncVaultState);
+    window.addEventListener('watchanime_store_hydrated', syncVaultState);
+    return () => {
+      window.removeEventListener('vault_items_updated', syncVaultState);
+      window.removeEventListener('watchanime_store_hydrated', syncVaultState);
+    };
   }, []);
+
+  const effectiveVaultReady = vaultReady || isOffline || !currentUser?.uid;
 
   const vaultIdSet = useMemo(() => {
     void vaultVersion;
     return typeof window !== 'undefined' ? getVaultIdSet() : new Set();
   }, [vaultVersion]);
 
-  const visibleAnimes = useMemo(() => (animes || []).filter((it) => !vaultIdSet.has(it.id)), [animes, vaultIdSet]);
-  const visibleMovies = useMemo(() => (movies || []).filter((it) => !vaultIdSet.has(it.id)), [movies, vaultIdSet]);
-  const visibleMangas = useMemo(() => (mangas || []).filter((it) => !vaultIdSet.has(it.id)), [mangas, vaultIdSet]);
-  const visibleAudioStories = useMemo(() => (audioStories || []).filter((it) => !vaultIdSet.has(it.id)), [audioStories, vaultIdSet]);
-  const visibleWatchlist = useMemo(() => (watchlist || []).filter((it) => !vaultIdSet.has(it.id)), [watchlist, vaultIdSet]);
+  const isVisibleNonVaultItem = useCallback(
+    (it) => Boolean(it && !vaultIdSet.has(it.id) && !it.isLocked && !it.isHidden && !it.inVault),
+    [vaultIdSet]
+  );
+
+  const visibleAnimes = useMemo(() => (effectiveVaultReady ? (animes || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, animes, isVisibleNonVaultItem]);
+  const visibleMovies = useMemo(() => (effectiveVaultReady ? (movies || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, movies, isVisibleNonVaultItem]);
+  const visibleMangas = useMemo(() => (effectiveVaultReady ? (mangas || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, mangas, isVisibleNonVaultItem]);
+  const visibleAudioStories = useMemo(() => (effectiveVaultReady ? (audioStories || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, audioStories, isVisibleNonVaultItem]);
+  const visibleWatchlist = useMemo(() => (effectiveVaultReady ? (watchlist || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, watchlist, isVisibleNonVaultItem]);
 
   // Global Keyboard Shortcuts (Ctrl+N, Ctrl+M, Ctrl+W, Ctrl+L, Ctrl+H, Esc)
   useEffect(() => {
@@ -763,10 +781,221 @@ export default function Dashboard({ onSelectAnime }) {
   }, [animes]);
 
   // Get dynamic lists from database animes, mangas, audio stories, movies and web series (excluding vault items)
-  const visibleWebseries = useMemo(() => (webseriesList || []).filter((it) => !vaultIdSet.has(it.id)), [webseriesList, vaultIdSet]);
-  const heroSlides = useMemo(
+  const visibleWebseries = useMemo(() => (effectiveVaultReady ? (webseriesList || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, webseriesList, isVisibleNonVaultItem]);
+  const [heroDbEpCounts, setHeroDbEpCounts] = useState({});
+  const [heroDbDescriptions, setHeroDbDescriptions] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('watchanime_hero_descriptions_v1');
+        if (cached) return JSON.parse(cached);
+      } catch (_) {}
+    }
+    return {};
+  });
+  const fetchedHeroDescRef = useRef(new Set());
+
+  const baseHeroSlides = useMemo(
     () => getHeroSlides(visibleAnimes, visibleMangas, visibleAudioStories, visibleMovies, visibleWebseries),
     [visibleAnimes, visibleMangas, visibleAudioStories, visibleMovies, visibleWebseries]
+  );
+  const baseHeroSlidesRef = useRef(baseHeroSlides);
+  baseHeroSlidesRef.current = baseHeroSlides;
+
+  const heroSlidesKey = useMemo(
+    () => baseHeroSlides.map((s) => `${s.mediaType}:${s.id}`).join('|'),
+    [baseHeroSlides]
+  );
+
+  useEffect(() => {
+    if (!heroSlidesKey) return;
+    const slidesToCheck = heroSlidesKey
+      .split('|')
+      .filter(Boolean)
+      .map((entry) => {
+        const sepIdx = entry.indexOf(':');
+        return sepIdx > -1
+          ? { mediaType: entry.slice(0, sepIdx), id: entry.slice(sepIdx + 1) }
+          : null;
+      })
+      .filter((s) => s && s.id && s.id !== 'placeholder' && s.mediaType !== 'movie');
+
+    if (slidesToCheck.length === 0) return;
+
+    let cancelled = false;
+
+    // 1. Seed immediately from local episode/chapter stores
+    const localCounts = {};
+    for (const slide of slidesToCheck) {
+      const key = `${slide.mediaType}:${slide.id}`;
+      try {
+        if (slide.mediaType === 'anime') {
+          const eps = getLocalEpisodes(slide.id);
+          if (Array.isArray(eps) && eps.length > 0) localCounts[key] = eps.length;
+        } else if (slide.mediaType === 'webseries') {
+          const eps = getLocalWebseriesEpisodes(slide.id);
+          if (Array.isArray(eps) && eps.length > 0) localCounts[key] = eps.length;
+        } else if (slide.mediaType === 'manga') {
+          const chaps = getLocalChapters(slide.id);
+          if (Array.isArray(chaps) && chaps.length > 0) localCounts[key] = chaps.length;
+        } else if (slide.mediaType === 'audioStory') {
+          const tracks = getLocalAudioTracks(slide.id);
+          if (Array.isArray(tracks) && tracks.length > 0) localCounts[key] = tracks.length;
+        }
+      } catch (_) {}
+    }
+
+    if (Object.keys(localCounts).length > 0) {
+      setHeroDbEpCounts((prev) => ({ ...prev, ...localCounts }));
+    }
+
+    if (isOffline || !db) return;
+
+    const uid = currentUser?.uid || getUserId();
+    if (!uid) return;
+
+    // 2. Fetch authoritative subcollection counts directly from Firestore DB
+    (async () => {
+      const dbCounts = {};
+      await Promise.all(
+        slidesToCheck.map(async (slide) => {
+          const key = `${slide.mediaType}:${slide.id}`;
+          let colName = null;
+          let subColName = null;
+          if (slide.mediaType === 'anime') {
+            colName = 'anime';
+            subColName = 'episodes';
+          } else if (slide.mediaType === 'webseries') {
+            colName = 'webseries';
+            subColName = 'episodes';
+          } else if (slide.mediaType === 'manga') {
+            colName = 'mangas';
+            subColName = 'chapters';
+          } else if (slide.mediaType === 'audioStory') {
+            colName = 'audioStories';
+            subColName = 'tracks';
+          }
+          if (!colName || !subColName) return;
+
+          try {
+            const subRef = collection(db, 'users', uid, colName, slide.id, subColName);
+            let count = 0;
+            try {
+              const countSnap = await getCountFromServer(subRef);
+              count = Number(countSnap.data()?.count || 0);
+            } catch (_) {
+              const docsSnap = await getDocs(subRef);
+              count = docsSnap.size;
+            }
+            if (count > 0) {
+              dbCounts[key] = count;
+            }
+          } catch (_) {}
+        })
+      );
+
+      if (!cancelled && Object.keys(dbCounts).length > 0) {
+        setHeroDbEpCounts((prev) => ({ ...prev, ...dbCounts }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [heroSlidesKey, currentUser?.uid, isOffline]);
+
+  // Enrich missing or placeholder hero banner descriptions from AniList/TMDB & persist back to DB
+  useEffect(() => {
+    if (isOffline || !heroSlidesKey) return;
+    const slides = baseHeroSlidesRef.current || [];
+    const uid = currentUser?.uid || getUserId();
+
+    const missing = slides.filter((s) => {
+      if (!s || !s.id || s.id === 'placeholder' || s.mediaType === 'audioStory') return false;
+      const key = `${s.mediaType}:${s.id}`;
+      if (fetchedHeroDescRef.current.has(key)) return false;
+      return isPlaceholderHeroDescription(s.description) && !heroDbDescriptions[key];
+    });
+
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    missing.forEach((s) => fetchedHeroDescRef.current.add(`${s.mediaType}:${s.id}`));
+
+    (async () => {
+      const updates = {};
+      await Promise.all(
+        missing.map(async (slide) => {
+          const key = `${slide.mediaType}:${slide.id}`;
+          const queryTitle = (slide.title || '').trim();
+          if (!queryTitle) return;
+
+          let fetchedDesc = '';
+          let firestoreCol = null;
+
+          try {
+            if (slide.mediaType === 'anime') {
+              firestoreCol = 'anime';
+              const res = await fetch(`/api/anime/details?q=${encodeURIComponent(queryTitle)}`);
+              const data = await res.json();
+              fetchedDesc = data?.anime?.overview || data?.anime?.synopsis || '';
+              if (!fetchedDesc) {
+                const res2 = await fetch(`/api/watchlist/details?q=${encodeURIComponent(queryTitle)}&type=tv`);
+                const data2 = await res2.json();
+                fetchedDesc = data2?.details?.overview || '';
+              }
+            } else if (slide.mediaType === 'webseries') {
+              firestoreCol = 'webseries';
+              const res = await fetch(`/api/watchlist/details?q=${encodeURIComponent(queryTitle)}&type=tv`);
+              const data = await res.json();
+              fetchedDesc = data?.details?.overview || '';
+            } else if (slide.mediaType === 'manga') {
+              firestoreCol = 'mangas';
+              const res = await fetch(`/api/manga/details?q=${encodeURIComponent(queryTitle)}`);
+              const data = await res.json();
+              fetchedDesc = data?.manga?.overview || '';
+            } else if (slide.mediaType === 'movie') {
+              firestoreCol = 'movies';
+              const res = await fetch(`/api/movies/search?q=${encodeURIComponent(queryTitle)}`);
+              const data = await res.json();
+              fetchedDesc = data?.results?.[0]?.overview || '';
+            }
+          } catch (_) {}
+
+          const clean = typeof fetchedDesc === 'string'
+            ? fetchedDesc.replace(/<[^>]*>?/gm, '').trim()
+            : '';
+
+          if (clean && !isPlaceholderHeroDescription(clean)) {
+            updates[key] = clean;
+            if (db && uid && firestoreCol) {
+              updateDoc(doc(db, 'users', uid, firestoreCol, slide.id), {
+                description: clean,
+                overview: clean,
+              }).catch(() => {});
+            }
+          }
+        })
+      );
+
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setHeroDbDescriptions((prev) => {
+          const merged = { ...prev, ...updates };
+          try {
+            localStorage.setItem('watchanime_hero_descriptions_v1', JSON.stringify(merged));
+          } catch (_) {}
+          return merged;
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [heroSlidesKey, currentUser?.uid, isOffline, heroDbDescriptions]);
+
+  const heroSlides = useMemo(
+    () => getHeroSlides(visibleAnimes, visibleMangas, visibleAudioStories, visibleMovies, visibleWebseries, heroDbEpCounts, heroDbDescriptions),
+    [visibleAnimes, visibleMangas, visibleAudioStories, visibleMovies, visibleWebseries, heroDbEpCounts, heroDbDescriptions]
   );
 
   const legacyLocalTopRated = useMemo(() => {
@@ -1163,7 +1392,7 @@ export default function Dashboard({ onSelectAnime }) {
         thumbnailBase64: ytPlaylistData.thumbnail || '',
         thumbnailPath: '',
         genres: ['YouTube', 'Playlist'],
-        description: `Imported YouTube Playlist (${selectedVideos.length} videos)`
+        description: ytPlaylistData.description || ''
       };
 
       const parsedEps = selectedVideos.map((v, idx) => ({
@@ -3399,7 +3628,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Process sorting & filtering (search does not filter the page sections; search only shows in navbar dropdown)
   const filteredAnimes = useMemo(() => {
-    return animes
+    return visibleAnimes
       .filter(anime => {
         if (selectedGenre !== 'All') {
           let genres = [];
@@ -3423,11 +3652,11 @@ export default function Dashboard({ onSelectAnime }) {
         if (sortBy === 'progress') return getAnimeProgressPercent(b) - getAnimeProgressPercent(a);
         return new Date(b.lastOpenedAt || 0) - new Date(a.lastOpenedAt || 0);
       });
-  }, [animes, selectedGenre, filterBy, sortBy]);
+  }, [visibleAnimes, selectedGenre, filterBy, sortBy]);
 
   // Tracked anime prioritized by recently watched first, then latest added (Max 10 for horizontal slider)
   const sortedTrackedAnimes = useMemo(() => {
-    return [...animes]
+    return [...visibleAnimes]
       .filter((anime) => {
         if (!anime) return false;
         if (selectedGenre !== 'All') {
@@ -3452,11 +3681,11 @@ export default function Dashboard({ onSelectAnime }) {
         const timeB = new Date(b.createdAt || b.updatedAt || 0).getTime();
         return timeB - timeA;
       });
-  }, [animes, selectedGenre]);
+  }, [visibleAnimes, selectedGenre]);
 
   const topTrackedAnimes = useMemo(() => {
-    return sortedTrackedAnimes.filter(a => !vaultIdSet.has(a.id)).slice(0, 10);
-  }, [sortedTrackedAnimes, vaultIdSet]);
+    return sortedTrackedAnimes.slice(0, 10);
+  }, [sortedTrackedAnimes]);
 
   // Continue Watching, Reading & Listening items (user's active tracked anime, manga & audio)
   const continueWatchingList = useMemo(() => {
@@ -3552,7 +3781,7 @@ export default function Dashboard({ onSelectAnime }) {
     return [...activeAnimes, ...activeMangas, ...activeAudioStories, ...activeMovies, ...activeWebseries]
       .sort((a, b) => b.lastActivity - a.lastActivity)
       .slice(0, 25);
-  }, [animes, mangas, audioStories, movies, webseriesList]);
+  }, [visibleAnimes, visibleMangas, visibleAudioStories, visibleMovies, visibleWebseries]);
 
   // ── Manga List (Sorted new to old) ──────────────────────
   const sortedMangas = useMemo(() => {
@@ -3596,7 +3825,7 @@ export default function Dashboard({ onSelectAnime }) {
         const bAdded = new Date(b.addedAt || b.createdAt || b.updatedAt || 0).getTime();
         return bAdded - aAdded;
       });
-  }, [movies, selectedGenre, filterBy, sortBy]);
+  }, [visibleMovies, selectedGenre, filterBy, sortBy]);
 
   // ── Webseries List (Filtered by genre & status; recently watched first priority, then latest added) ──────
   const sortedWebseries = useMemo(() => {
@@ -3628,7 +3857,7 @@ export default function Dashboard({ onSelectAnime }) {
         const bAdded = new Date(b.addedAt || b.createdAt || b.updatedAt || 0).getTime();
         return bAdded - aAdded;
       });
-  }, [webseriesList, selectedGenre, filterBy, sortBy]);
+  }, [visibleWebseries, selectedGenre, filterBy, sortBy]);
 
   // ── Watchlist List (Sorted new to old) ──────────────────
   const sortedWatchlist = useMemo(() => {
@@ -3739,8 +3968,8 @@ export default function Dashboard({ onSelectAnime }) {
   }, []);
 
   const currentHero = heroSlides[currentSlide] || heroSlides[0];
-  const isHeroLoading = loading && loadingMovies && loadingWebseries && loadingManga;
-  const isContinueLoading = loading && loadingMovies && loadingWebseries && loadingManga && loadingAudioStories;
+  const isHeroLoading = !effectiveVaultReady || (loading && loadingMovies && loadingWebseries && loadingManga);
+  const isContinueLoading = !effectiveVaultReady || (loading && loadingMovies && loadingWebseries && loadingManga && loadingAudioStories);
 
   // Secret Vault Full View on Home Page (No URL change, cannot redirect via /hidden)
   if (isVaultOpen) {
@@ -3830,7 +4059,7 @@ export default function Dashboard({ onSelectAnime }) {
         animesCount={animes.length}
         onSelectAnime={onSelectAnime}
         setShowAddModal={setShowAddModal}
-        isLoading={isHeroLoading && heroSlides.length === 0}
+        isLoading={!effectiveVaultReady || (isHeroLoading && (heroSlides.length === 0 || heroSlides[0]?.id === 'placeholder'))}
       />
 
       {/* MAIN BODY LAYOUT */}
@@ -3986,6 +4215,8 @@ export default function Dashboard({ onSelectAnime }) {
       <DashboardFooter
         setShowSettings={setShowSettings}
         setShowAddModal={setShowAddModal}
+        onOpenAchievements={() => setShowAchievementsModal(true)}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
       />
 
       {/* Desktop Card Hover Preview Modal */}

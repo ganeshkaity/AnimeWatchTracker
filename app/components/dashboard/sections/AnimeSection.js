@@ -47,10 +47,10 @@ function AnimeSection({
           <button
             type="button"
             onClick={() => router.push('/animes')}
-            className="px-3 py-1.5 rounded-xl bg-[#7c5cff]/10 hover:bg-[#7c5cff]/20 border border-[#7c5cff]/30 text-[#a855f7] hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
+            className="px-3 py-1.5 hover:bg-[#7c5cff]/20 text-[#a855f7] hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
             title="View All Anime in Library"
           >
-            <span>All</span>
+            <span>View All</span>
             <ChevronRight size={14} />
           </button>
 

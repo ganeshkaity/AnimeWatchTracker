@@ -96,21 +96,21 @@ function DashboardNavbar({
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 px-3 sm:px-4 md:px-8 py-2.5 sm:py-3.5 flex items-center justify-between transition-all duration-500 ease-out ${isScrolled
-        ? 'bg-[#07090f]/80 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/30'
+      className={`fixed top-0 left-0 right-0 z-50 px-3 sm:px-5 md:px-8 py-1.5 sm:py-2 flex items-center justify-between transition-all duration-300 ease-out ${isScrolled
+        ? 'bg-black/80 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40'
         : 'bg-transparent backdrop-blur-none border-b border-transparent shadow-none'
         }`}
     >
       {/* Left Brand */}
-      <div className={`flex items-center gap-6 ${mobileSearchOpen ? 'hidden' : 'flex'} shrink-0 min-w-0`}>
-        <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+      <div className={`flex items-center gap-5 ${mobileSearchOpen ? 'hidden' : 'flex'} shrink-0 min-w-0`}>
+        <Link href="/" className="flex items-center gap-2 group shrink-0">
           <img
             src="/logo.png"
             alt="GaneshSpace Logo"
-            className="h-8 sm:h-9 md:h-10 w-auto group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_10px_rgba(124,92,255,0.5)] shrink-0"
+            className="h-6 sm:h-7 w-auto group-hover:scale-105 transition-transform duration-200 shrink-0"
           />
           <div className="shrink-0">
-            <span className="text-base sm:text-lg md:text-xl font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-white via-gray-100 to-gray-400 whitespace-nowrap">
+            <span className="text-sm sm:text-base font-extrabold tracking-wider text-white whitespace-nowrap">
               GANESH<span className="text-[#7c5cff]">SPACE</span>
             </span>
           </div>
@@ -414,13 +414,13 @@ function DashboardNavbar({
       )}
 
       {/* Right Actions & Search */}
-      <div className={`items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0 ${mobileSearchOpen ? 'hidden md:flex' : 'flex'}`}>
-        {/* Quick Search Input with Liquid-Glass Effect */}
-        <div ref={desktopSearchRef} className="relative hidden md:block w-56 lg:w-72 group">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/80 group-hover:text-white group-focus-within:text-cyan-400 pointer-events-none z-10 transition-colors drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" size={16} />
+      <div className={`items-center gap-1.5 sm:gap-2 shrink-0 ${mobileSearchOpen ? 'hidden md:flex' : 'flex'}`}>
+        {/* Quick Search Input (Liquid Glass — expands leftward on focus) */}
+        <div ref={desktopSearchRef} className="relative hidden md:block w-52 lg:w-64 focus-within:w-64 lg:focus-within:w-72 transition-all duration-200 group">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/75 group-focus-within:text-[#a78bfa] pointer-events-none z-10 transition-colors" size={14} />
           <input
             type="text"
-            placeholder="Search titles or names..."
+            placeholder="Search library..."
             value={search}
             onFocus={() => {
               if (search.trim().length > 0) setIsSearchOpen(true);
@@ -439,7 +439,7 @@ function DashboardNavbar({
                 setIsSearchOpen(false);
               }
             }}
-            className="w-full pl-10 pr-9 py-2 text-xs rounded-full liquid-glass-search placeholder-gray-400/80 focus:w-80 transition-all duration-300"
+            className="w-full pl-9 pr-8 py-1.5 text-xs rounded-full nav-liquid-glass text-white placeholder-gray-300/75"
           />
           {search.length > 0 && (
             <button
@@ -704,13 +704,12 @@ function DashboardNavbar({
           <button
             type="button"
             onClick={() => setShowActionModal(prev => !prev)}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-300 cursor-pointer shadow-lg ${showActionModal
-              ? 'bg-gradient-to-r from-[#7c5cff] via-purple-600 to-cyan-500 text-white shadow-purple-500/30 ring-2 ring-[#7c5cff]/40'
-              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15 hover:border-white/30'
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold nav-liquid-glass text-white cursor-pointer ${showActionModal
+              ? '!border-[#a78bfa]/70 shadow-[0_0_20px_rgba(124,92,255,0.35)]'
+              : ''
               }`}
             title="Add Media & Stream"
           >
-            <Plus size={15} className={`transition-transform duration-300 ${showActionModal ? 'rotate-45 text-cyan-300' : 'text-[#7c5cff]'}`} />
             <span>Add / Stream</span>
           </button>
 
@@ -1026,10 +1025,10 @@ function DashboardNavbar({
         {/* Settings Trigger */}
         <button
           onClick={() => setShowSettings(true)}
-          className="hidden md:flex p-2 rounded-full bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+          className="hidden md:flex w-8 h-8 items-center justify-center rounded-full nav-liquid-glass text-gray-200 hover:text-white cursor-pointer active:scale-95 shrink-0"
           title="Settings"
         >
-          <Settings size={18} />
+          <Settings size={15} />
         </button>
 
         {/* Mobile Search Button */}
@@ -1039,10 +1038,10 @@ function DashboardNavbar({
             if (quickActionsOpen) setQuickActionsOpen(false);
             if (mobileMenuOpen) setMobileMenuOpen(false);
           }}
-          className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer md:hidden active:scale-95 shrink-0"
+          className="w-8 h-8 flex items-center justify-center rounded-full nav-liquid-glass text-gray-200 hover:text-white cursor-pointer md:hidden active:scale-95 shrink-0"
           title="Search"
         >
-          <Search size={16} />
+          <Search size={15} />
         </button>
 
         {/* Quick Actions Dropdown Trigger for Mobile */}
@@ -1052,11 +1051,11 @@ function DashboardNavbar({
             if (mobileMenuOpen) setMobileMenuOpen(false);
             if (mobileSearchOpen) setMobileSearchOpen(false);
           }}
-          className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer md:hidden relative active:scale-95 shrink-0 ${quickActionsOpen ? 'text-[#7c5cff] bg-[#7c5cff]/10 border-[#7c5cff]/40' : ''
+          className={`w-8 h-8 flex items-center justify-center rounded-full nav-liquid-glass text-gray-200 hover:text-white cursor-pointer md:hidden relative active:scale-95 shrink-0 ${quickActionsOpen ? '!border-[#a78bfa]/70 text-white' : ''
             }`}
           title="Quick Actions"
         >
-          {quickActionsOpen ? <X size={16} /> : <SlidersHorizontal size={16} />}
+          {quickActionsOpen ? <X size={15} /> : <SlidersHorizontal size={15} />}
         </button>
 
         {/* Hamburger Menu Trigger */}
@@ -1066,10 +1065,10 @@ function DashboardNavbar({
             if (quickActionsOpen) setQuickActionsOpen(false);
             if (mobileSearchOpen) setMobileSearchOpen(false);
           }}
-          className="w-8 h-8 sm:w-9 sm:h-9 md:w-auto md:h-auto p-1.5 sm:p-2 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shrink-0"
+          className={`w-8 h-8 flex items-center justify-center rounded-full nav-liquid-glass text-gray-200 hover:text-white cursor-pointer active:scale-95 shrink-0 ${mobileMenuOpen ? '!border-[#a78bfa]/70 text-white' : ''}`}
           title="Menu"
         >
-          {mobileMenuOpen ? <X size={16} className="md:w-5 md:h-5" /> : <Menu size={16} className="md:w-5 md:h-5" />}
+          {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
         </button>
       </div>
 

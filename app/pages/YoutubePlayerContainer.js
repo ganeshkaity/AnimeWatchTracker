@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  ChevronLeft, Play, Pause, Volume2, VolumeX, Maximize,
+  ChevronLeft, ChevronRight, ChevronDown, Play, Pause, Volume2, VolumeX, Maximize,
   SkipForward, SkipBack, RotateCw, Lightbulb, CheckCircle2,
   FolderTree, Search, Menu, Youtube, Info, AlertTriangle,
   Bookmark, Clock, FileVideo, Percent, StickyNote, Film, Star
@@ -55,8 +55,16 @@ export default function YoutubePlayerContainer({
   const [customSpeedInput, setCustomSpeedInput] = useState(String(playbackSpeed));
   const [epSearch, setEpSearch] = useState('');
   const [isPlayerReady, setIsPlayerReady] = useState(false);
+  const [mobileEpisodesOpen, setMobileEpisodesOpen] = useState(false);
+  const [ytHasStarted, setYtHasStarted] = useState(false);
+  const [ytSeekFeedback, setYtSeekFeedback] = useState(null);
+  const [ytPlayPauseFeedback, setYtPlayPauseFeedback] = useState(null);
 
   const ytPlayerRef = useRef(null);
+  const ytSeekTimeoutRef = useRef(null);
+  const ytPlayPauseTimeoutRef = useRef(null);
+  const ytLastTapRef = useRef({ time: 0, side: null });
+  const ytSingleTapTimeoutRef = useRef(null);
   const containerId = useMemo(() => `yt-player-${Math.random().toString(36).substr(2, 9)}`, []);
 
   // ── Hover Tooltip State for Episode Details ────────────────────────────────
@@ -203,6 +211,71 @@ export default function YoutubePlayerContainer({
     }
   }, [isPlayerReady, currentEpisodeId, playbackSpeed, handleSpeedChange]);
 
+  // Reset started state when switching YouTube video
+  useEffect(() => {
+    setYtHasStarted(false);
+  }, [youtubeId]);
+
+  useEffect(() => {
+    return () => {
+      if (ytSeekTimeoutRef.current) clearTimeout(ytSeekTimeoutRef.current);
+      if (ytPlayPauseTimeoutRef.current) clearTimeout(ytPlayPauseTimeoutRef.current);
+      if (ytSingleTapTimeoutRef.current) clearTimeout(ytSingleTapTimeoutRef.current);
+    };
+  }, []);
+
+  const seekYtBySeconds = useCallback((delta) => {
+    const player = ytPlayerRef.current;
+    if (!player || typeof player.getCurrentTime !== 'function' || typeof player.seekTo !== 'function') return;
+    const nowSec = Number(player.getCurrentTime()) || 0;
+    const dur = typeof player.getDuration === 'function' ? Number(player.getDuration()) : 0;
+    const target = dur > 0 ? Math.max(0, Math.min(dur, nowSec + delta)) : Math.max(0, nowSec + delta);
+    try {
+      player.seekTo(target, true);
+    } catch (_) {}
+    if (ytSeekTimeoutRef.current) clearTimeout(ytSeekTimeoutRef.current);
+    setYtSeekFeedback({ side: delta < 0 ? 'left' : 'right', text: `${Math.abs(delta)}s`, key: Date.now() });
+    ytSeekTimeoutRef.current = setTimeout(() => setYtSeekFeedback(null), 700);
+  }, []);
+
+  const toggleYtPlayPause = useCallback(() => {
+    const player = ytPlayerRef.current;
+    if (!player || typeof player.getPlayerState !== 'function') return;
+    try {
+      const state = player.getPlayerState();
+      if (state === 1) {
+        player.pauseVideo();
+        if (ytPlayPauseTimeoutRef.current) clearTimeout(ytPlayPauseTimeoutRef.current);
+        setYtPlayPauseFeedback({ isPlaying: false, key: Date.now() });
+      } else {
+        player.playVideo();
+        if (ytPlayPauseTimeoutRef.current) clearTimeout(ytPlayPauseTimeoutRef.current);
+        setYtPlayPauseFeedback({ isPlaying: true, key: Date.now() });
+      }
+      ytPlayPauseTimeoutRef.current = setTimeout(() => setYtPlayPauseFeedback(null), 650);
+    } catch (_) {}
+  }, []);
+
+  const handleYtMobileTap = useCallback((side) => {
+    const now = Date.now();
+    if (now - ytLastTapRef.current.time < 300 && ytLastTapRef.current.side === side) {
+      if (ytSingleTapTimeoutRef.current) {
+        clearTimeout(ytSingleTapTimeoutRef.current);
+        ytSingleTapTimeoutRef.current = null;
+      }
+      ytLastTapRef.current = { time: now, side };
+      seekYtBySeconds(side === 'left' ? -10 : 10);
+      return;
+    }
+
+    ytLastTapRef.current = { time: now, side };
+    if (ytSingleTapTimeoutRef.current) clearTimeout(ytSingleTapTimeoutRef.current);
+    ytSingleTapTimeoutRef.current = setTimeout(() => {
+      toggleYtPlayPause();
+      ytSingleTapTimeoutRef.current = null;
+    }, 260);
+  }, [seekYtBySeconds, toggleYtPlayPause]);
+
   // ── YouTube IFrame API Initialization ─────────────────────────────────────
   useEffect(() => {
     if (!youtubeId) return;
@@ -256,6 +329,9 @@ export default function YoutubePlayerContainer({
             },
             onStateChange: (event) => {
               if (destroyed) return;
+              if (event.data === 1 || event.data === 2 || event.data === 3) {
+                setYtHasStarted(true);
+              }
               // When video starts playing (1) or buffering (3), YouTube resets playback speed.
               // Force preset playback speed again so it ALWAYS plays fast!
               if (event.data === 1 || event.data === 3) {
@@ -454,21 +530,33 @@ export default function YoutubePlayerContainer({
       </header>
 
       {/* ── Main Grid: Left Episode Selector + Right Player & Controls ───────── */}
-      <main className="flex-1 w-full max-w-[1700px] mx-auto p-2 sm:p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 relative z-10">
+      <main className="flex-1 w-full max-w-[1700px] mx-auto px-0 pt-0 pb-6 lg:p-6 flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:gap-5 relative z-10">
 
         {/* ── LEFT COLUMN: Ordered 5-Column Episode Grid or Movie Info ─────────────────────── */}
-        <div className="lg:col-span-4 xl:col-span-3 bg-[#0d111d] rounded-2xl border border-white/10 p-3.5 sm:p-4 flex flex-col h-[650px] lg:h-[760px] shadow-2xl">
+        <div className={`order-2 lg:order-1 lg:col-span-4 xl:col-span-3 mx-2.5 sm:mx-4 lg:mx-0 bg-[#0d111d] rounded-2xl border border-white/10 p-3.5 sm:p-4 flex flex-col ${mobileEpisodesOpen ? (currentEpisode?.isMovie ? 'h-auto max-h-[540px]' : 'h-[480px]') : 'h-auto'} lg:h-[760px] shadow-2xl`}>
           {currentEpisode?.isMovie ? (
-            <div className="flex flex-col h-full overflow-y-auto space-y-4 custom-scrollbar">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="flex flex-col h-full">
+              <button
+                type="button"
+                onClick={() => setMobileEpisodesOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between lg:pointer-events-none cursor-pointer lg:cursor-default ${mobileEpisodesOpen ? 'border-b border-white/10 pb-2.5 mb-4' : 'pb-0 lg:border-b lg:border-white/10 lg:pb-2.5 lg:mb-4'}`}
+              >
                 <h2 className="text-sm font-bold tracking-wide text-gray-200 flex items-center gap-1.5">
                   <Film size={15} className="text-amber-400" />
                   <span>Movie Information</span>
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
-                  YouTube
-                </span>
-              </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
+                    YouTube
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    className={`lg:hidden text-gray-400 transition-transform duration-200 ${mobileEpisodesOpen ? 'rotate-180' : ''}`}
+                  />
+                </div>
+              </button>
+
+              <div className={`${mobileEpisodesOpen ? 'flex' : 'hidden lg:flex'} flex-col flex-1 min-h-0 overflow-y-auto space-y-4 custom-scrollbar`}>
 
               {/* Poster & Backdrop */}
               {(animeDetails?.posterUrl || animeDetails?.posterPath || animeDetails?.backdropUrl) && (
@@ -526,19 +614,33 @@ export default function YoutubePlayerContainer({
                   <span>{isCurrentWatched ? 'Marked as Watched' : 'Mark as Watched'}</span>
                 </button>
               </div>
+              </div>
             </div>
           ) : (
             <>
-              {/* Header Title */}
-              <div className="mb-3 flex items-center justify-between">
+              {/* Header Title (Collapsible toggle on mobile, always expanded on lg+) */}
+              <button
+                type="button"
+                onClick={() => setMobileEpisodesOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between lg:pointer-events-none cursor-pointer lg:cursor-default ${mobileEpisodesOpen ? 'mb-3' : 'mb-0 lg:mb-3'}`}
+              >
                 <h2 className="text-sm font-bold tracking-wide text-gray-200 flex items-center gap-1.5">
                   <FolderTree size={15} className="text-purple-400" />
                   List of episodes:
                 </h2>
-                <span className="text-[10px] text-gray-400 font-mono">
-                  {visibleEpisodes.length} eps
-                </span>
-              </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-gray-400 font-mono">
+                    {visibleEpisodes.length} eps
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    className={`lg:hidden text-gray-400 transition-transform duration-200 ${mobileEpisodesOpen ? 'rotate-180' : ''}`}
+                  />
+                </div>
+              </button>
+
+          {/* Collapsible Episodes Body on Mobile, Always Open on Desktop (lg+) */}
+          <div className={`${mobileEpisodesOpen ? 'flex' : 'hidden lg:flex'} flex-col flex-1 min-h-0`}>
 
           {/* Filter Row: Playlist Dropdown & Number of Ep Search */}
           <div className="flex items-center gap-2 mb-3.5">
@@ -650,18 +752,91 @@ export default function YoutubePlayerContainer({
               </span>
             </div>
           </div>
+          </div>
         </>
       )}
     </div>
 
         {/* ── RIGHT COLUMN: YouTube Video Player + MediaServer Style Controls ── */}
-        <div className="lg:col-span-8 xl:col-span-9 flex flex-col space-y-4">
+        <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 flex flex-col space-y-3 sm:space-y-4">
           
-          {/* 1. Video Player Container (Aspect-Video, Rounded, Shadow) */}
-          <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+          {/* 1. Video Player Container (Full-width & edge-to-edge on mobile, rounded on lg+) */}
+          <div className="relative w-full aspect-video bg-black rounded-none border-0 lg:rounded-2xl overflow-hidden shadow-2xl lg:border lg:border-white/10">
             {youtubeId ? (
               <div className="w-full h-full relative">
                 <div id={containerId} className="w-full h-full" />
+
+                {/* Mobile-Only Double-Tap Left/Right (±10s) & Single-Tap Play/Pause Overlay (leaves bottom YouTube bar uncovered) */}
+                <div className="lg:hidden absolute inset-x-0 top-0 bottom-12 z-20 pointer-events-none select-none">
+                  <div
+                    onClick={() => handleYtMobileTap('left')}
+                    className={`absolute inset-y-0 left-0 pointer-events-auto cursor-pointer ${ytHasStarted ? 'w-1/2' : 'w-[36%]'}`}
+                    title="Double-tap left to rewind 10s"
+                  />
+                  <div
+                    onClick={() => handleYtMobileTap('right')}
+                    className={`absolute inset-y-0 right-0 pointer-events-auto cursor-pointer ${ytHasStarted ? 'w-1/2' : 'w-[36%]'}`}
+                    title="Double-tap right to forward 10s"
+                  />
+                </div>
+
+                {/* Mobile Double-Tap Seek Feedback Animations */}
+                {ytSeekFeedback && ytSeekFeedback.side === 'left' && (
+                  <div
+                    key={`yt-seek-left-${ytSeekFeedback.key}`}
+                    className="lg:hidden absolute inset-y-0 left-0 w-2/5 pointer-events-none z-30 flex items-center justify-start pl-6 animate-seek-left overflow-hidden"
+                    style={{
+                      background: 'radial-gradient(ellipse 100% 100% at 0% 50%, rgba(255, 208, 0, 0.24) 0%, rgba(255, 208, 0, 0.06) 55%, transparent 100%)',
+                    }}
+                  >
+                    <div className="flex flex-col items-center gap-1 text-white select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                      <div className="flex items-center text-[#ffd000]">
+                        <ChevronLeft size={30} strokeWidth={3} className="animate-chevron-left-3 -mr-3.5" />
+                        <ChevronLeft size={30} strokeWidth={3} className="animate-chevron-left-2 -mr-3.5" />
+                        <ChevronLeft size={30} strokeWidth={3} className="animate-chevron-left-1" />
+                      </div>
+                      <span className="text-xs font-black tracking-wider uppercase font-mono text-[#ffd000] drop-shadow-md">
+                        {ytSeekFeedback.text}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {ytSeekFeedback && ytSeekFeedback.side === 'right' && (
+                  <div
+                    key={`yt-seek-right-${ytSeekFeedback.key}`}
+                    className="lg:hidden absolute inset-y-0 right-0 w-2/5 pointer-events-none z-30 flex items-center justify-end pr-6 animate-seek-right overflow-hidden"
+                    style={{
+                      background: 'radial-gradient(ellipse 100% 100% at 100% 50%, rgba(255, 208, 0, 0.24) 0%, rgba(255, 208, 0, 0.06) 55%, transparent 100%)',
+                    }}
+                  >
+                    <div className="flex flex-col items-center gap-1 text-white select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                      <div className="flex items-center text-[#ffd000]">
+                        <ChevronRight size={30} strokeWidth={3} className="animate-chevron-right-1 -mr-3.5" />
+                        <ChevronRight size={30} strokeWidth={3} className="animate-chevron-right-2 -mr-3.5" />
+                        <ChevronRight size={30} strokeWidth={3} className="animate-chevron-right-3" />
+                      </div>
+                      <span className="text-xs font-black tracking-wider uppercase font-mono text-[#ffd000] drop-shadow-md">
+                        {ytSeekFeedback.text}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {ytPlayPauseFeedback && (
+                  <div
+                    key={`yt-pp-${ytPlayPauseFeedback.key}`}
+                    className="lg:hidden absolute inset-0 flex items-center justify-center pointer-events-none z-30 animate-in fade-in zoom-in-75 duration-200"
+                  >
+                    <div className="p-4 rounded-full bg-black/75 backdrop-blur-md border border-white/20 text-white shadow-2xl">
+                      {ytPlayPauseFeedback.isPlaying ? (
+                        <Play size={30} fill="white" className="text-white translate-x-0.5" />
+                      ) : (
+                        <Pause size={30} fill="white" className="text-white" />
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 text-gray-400">
@@ -673,7 +848,7 @@ export default function YoutubePlayerContainer({
           </div>
 
           {/* 2. Below Video: Quick Controls Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-gray-300">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 lg:px-2 text-xs text-gray-300">
             
             {/* Left Toggles */}
             <div className="flex flex-wrap items-center gap-4">
@@ -750,7 +925,7 @@ export default function YoutubePlayerContainer({
           </div>
 
           {/* 3. Pink Banner: "You are watching Episode X" + SPEED Controls */}
-          <div className="bg-[#0d111d] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center gap-5 shadow-xl">
+          <div className="bg-[#0d111d] border border-white/10 mx-2.5 sm:mx-4 lg:mx-0 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center gap-5 shadow-xl">
             
             {/* Left Pink Card */}
             <div className="bg-[#fbcfe8] text-gray-900 px-5 py-3 rounded-2xl shrink-0 shadow-md">

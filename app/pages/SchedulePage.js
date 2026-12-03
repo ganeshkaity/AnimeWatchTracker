@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  getUpcoming7Days,
+  getCurrentWeekDays,
   TIME_SLOTS,
   getWeeklySchedule,
   subscribeSchedule,
@@ -87,7 +87,7 @@ export default function SchedulePage() {
   const { currentUser } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const upcomingDays = useMemo(() => getUpcoming7Days(), []);
+  const upcomingDays = useMemo(() => getCurrentWeekDays(), []);
   const todayId = getTodayDayId();
 
   const initialDay = useMemo(() => {
@@ -308,7 +308,7 @@ export default function SchedulePage() {
             </Link>
             <div>
               <h1 className="text-lg sm:text-xl font-extrabold tracking-tight flex items-center gap-2">
-                <span>Upcoming 7-Day Schedule</span>
+                <span>Weekly Schedule (Sun – Sat)</span>
               </h1>
             </div>
           </div>

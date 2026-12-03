@@ -120,8 +120,8 @@ function TopRatedMoviesSection({
 
                 {/* Rating Badge (Top-Right) */}
                 {displayRating && (
-                  <div className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/85 border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 shadow-md pointer-events-none">
-                    <Star size={10} className="fill-amber-400 text-amber-400" />
+                  <div className="absolute top-2 right-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
+                    <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
                     <span className="leading-none">{displayRating}</span>
                   </div>
                 )}

@@ -5,7 +5,7 @@ import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize, Maximize2, Minimize2,
   RotateCcw, RotateCw, SkipForward, SkipBack, Settings,
   AlertTriangle, RefreshCw, Subtitles, Check, Server,
-  Sliders, Info, Activity, Radio, ChevronRight, ChevronLeft, X,
+  Sliders, Info, Activity, Radio, ChevronRight, ChevronLeft, ChevronDown, X,
   Search, Menu, Lightbulb, CheckCircle2, Plus, FolderTree,
   Bookmark, Star, Sparkles, SlidersHorizontal, Clock,
   FileVideo, Percent, StickyNote, Zap, Gauge
@@ -174,9 +174,12 @@ export default function MediaServerPlayer({
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [mobileEpisodesOpen, setMobileEpisodesOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [errorDetails, setErrorDetails] = useState('');
   const [serverHealth, setServerHealth] = useState('unknown');
+  const lastTapRef = useRef({ time: 0, side: null });
+  const singleTapTimeoutRef = useRef(null);
 
   // ── In-Memory Synced Episodes State ────────────────────────────────────────
   const [localEpisodes, setLocalEpisodesState] = useState(() => {
@@ -1508,6 +1511,50 @@ export default function MediaServerPlayer({
     performSeek(absNow + delta);
   }, [isRemuxing, streamStartOffset, performSeek, triggerSeekAnimation]);
 
+  // Unified click / mobile double-tap handler on the video surface
+  useEffect(() => {
+    return () => {
+      if (singleTapTimeoutRef.current) clearTimeout(singleTapTimeoutRef.current);
+    };
+  }, []);
+
+  const handleVideoSurfaceClick = useCallback((e) => {
+    if (e.target.closest('button, input, select, [role="slider"], [role="menu"], .custom-scrollbar')) return;
+
+    const wrapper = videoWrapperRef.current;
+    const isMobileViewport = typeof window !== 'undefined' && (
+      window.innerWidth < 1024 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    );
+
+    if (!isMobileViewport || !wrapper) {
+      togglePlay();
+      return;
+    }
+
+    const rect = wrapper.getBoundingClientRect();
+    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    const side = relX < 0.5 ? 'left' : 'right';
+    const now = Date.now();
+
+    if (now - lastTapRef.current.time < 300 && lastTapRef.current.side === side) {
+      if (singleTapTimeoutRef.current) {
+        clearTimeout(singleTapTimeoutRef.current);
+        singleTapTimeoutRef.current = null;
+      }
+      lastTapRef.current = { time: now, side };
+      seekRelative(side === 'left' ? -10 : 10);
+      return;
+    }
+
+    lastTapRef.current = { time: now, side };
+    if (singleTapTimeoutRef.current) clearTimeout(singleTapTimeoutRef.current);
+    singleTapTimeoutRef.current = setTimeout(() => {
+      togglePlay();
+      singleTapTimeoutRef.current = null;
+    }, 260);
+  }, [togglePlay, seekRelative]);
+
   // Scrubbing on Seekbar with drag and scroll support
   const getSeekTimeFromClientX = useCallback((clientX) => {
     if (!progressBarRef.current) return null;
@@ -1809,25 +1856,38 @@ export default function MediaServerPlayer({
       )}
 
       {/* Main Grid: Left Episodes Column + Right Player & Controls Column */}
-      <div className="max-w-[1750px] mx-auto p-2 sm:p-4 md:p-6 flex flex-col lg:flex-row gap-5 relative z-10">
+      <div className="max-w-[1750px] mx-auto px-0 pt-0 pb-6 lg:p-6 flex flex-col lg:flex-row gap-4 lg:gap-5 relative z-10">
 
         {/* ── LEFT COLUMN: Folder-Wise Episode Selector (Transparent Liquid Glass) ─────────────────────── */}
-        <div className={`w-full lg:w-64 xl:w-72 shrink-0 transparent-liquid-glass rounded-2xl p-3 sm:p-3.5 flex flex-col h-[520px] lg:h-[720px] relative overflow-hidden shadow-2xl ${theatreMode ? 'hidden' : 'flex'}`}>
+        <div className={`order-2 lg:order-1 mx-2.5 sm:mx-4 lg:mx-0 w-auto lg:w-64 xl:w-72 shrink-0 transparent-liquid-glass rounded-2xl p-3 sm:p-3.5 flex-col ${mobileEpisodesOpen ? 'h-[460px]' : 'h-auto'} lg:h-[720px] relative overflow-hidden shadow-2xl ${theatreMode ? 'hidden' : 'flex'}`}>
 
           {/* Subtle Ambient Liquid Sheen Reflections */}
           <div className="absolute -top-16 -left-16 w-36 h-36 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -right-16 w-36 h-36 bg-pink-500/10 rounded-full blur-3xl pointer-events-none" />
 
-          {/* Header Title */}
-          <div className="mb-3 flex items-center justify-between relative z-10">
+          {/* Header Title (Collapsible toggle on mobile, always expanded on lg+) */}
+          <button
+            type="button"
+            onClick={() => setMobileEpisodesOpen((prev) => !prev)}
+            className={`w-full flex items-center justify-between relative z-10 lg:pointer-events-none cursor-pointer lg:cursor-default ${mobileEpisodesOpen ? 'mb-3' : 'mb-0 lg:mb-3'}`}
+          >
             <h2 className="text-sm font-bold tracking-wide text-gray-100 flex items-center gap-1.5">
               <FolderTree size={15} className="text-purple-400" />
               List of episodes:
             </h2>
-            <span className="text-[10px] text-gray-300 font-mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-sm">
-              {visibleEpisodes.length} eps
-            </span>
-          </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-gray-300 font-mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-sm">
+                {visibleEpisodes.length} eps
+              </span>
+              <ChevronDown
+                size={16}
+                className={`lg:hidden text-gray-300 transition-transform duration-200 ${mobileEpisodesOpen ? 'rotate-180' : ''}`}
+              />
+            </div>
+          </button>
+
+          {/* Collapsible Body on Mobile, Always Open on Desktop (lg+) */}
+          <div className={`${mobileEpisodesOpen ? 'flex' : 'hidden lg:flex'} flex-col flex-1 min-h-0 relative z-10`}>
 
           {/* Filter Row: Folder Selector Dropdown & Number of Ep Search */}
           <div className="flex items-center gap-2 mb-3.5 relative z-10">
@@ -1967,10 +2027,11 @@ export default function MediaServerPlayer({
               </span>
             </div>
           </div>
+          </div>
         </div>
 
         {/* ── RIGHT COLUMN: Video Player + Controls + Options Below ─────────── */}
-        <div className="flex-1 min-w-0 flex flex-col space-y-4">
+        <div className="order-1 lg:order-2 flex-1 min-w-0 flex flex-col space-y-3 sm:space-y-4">
 
           {/* 1. Video Player Container with Ambient Light Glow */}
           <div className={theatreMode
@@ -1990,7 +2051,7 @@ export default function MediaServerPlayer({
               {/* Ambient Glow Canvas Backdrop (YouTube Style Two-Layer Ping-Pong Crossfade) */}
               {ambientMode && (
                 <div
-                  className={`absolute -top-8 sm:-top-14 -inset-x-4 sm:-inset-x-8 -bottom-4 sm:-bottom-8 pointer-events-none -z-10 overflow-hidden transition-opacity duration-700 ease-out ${theatreMode ? 'rounded-none' : 'rounded-3xl'}`}
+                  className={`absolute -top-8 lg:-top-14 inset-x-0 lg:-inset-x-8 -bottom-4 lg:-bottom-8 pointer-events-none -z-10 overflow-hidden transition-opacity duration-700 ease-out ${theatreMode ? 'rounded-none' : 'rounded-none lg:rounded-3xl'}`}
                   style={{
                     opacity: playerState === 'playing' ? 0.75 : 0.3,
                     filter: 'blur(50px) saturate(2.0)',
@@ -2016,10 +2077,7 @@ export default function MediaServerPlayer({
 
             <div
               ref={videoWrapperRef}
-              onClick={(e) => {
-                if (e.target.closest('button, input, select, [role="slider"], [role="menu"], .custom-scrollbar')) return;
-                togglePlay();
-              }}
+              onClick={handleVideoSurfaceClick}
               onMouseMove={handleMouseMove}
               onMouseEnter={handleMouseMove}
               onMouseLeave={() => {
@@ -2033,7 +2091,7 @@ export default function MediaServerPlayer({
               className={`relative w-full h-full bg-black overflow-hidden shadow-2xl group transition-all duration-200 ${
                 theatreMode
                   ? 'rounded-none border-0'
-                  : 'rounded-2xl border border-white/10'
+                  : 'rounded-none border-0 lg:rounded-2xl lg:border lg:border-white/10'
               } ${(!showControls && playerState === 'playing') ? 'cursor-none [&_*]:!cursor-none' : ''}`}
             >
 
@@ -2043,7 +2101,6 @@ export default function MediaServerPlayer({
                 playsInline
                 preload="metadata"
                 crossOrigin="anonymous"
-                onClick={togglePlay}
                 onLoadStart={handleLoadStart}
                 onLoadedMetadata={handleLoadedMetadata}
                 onCanPlay={handleCanPlay}
@@ -2890,7 +2947,7 @@ export default function MediaServerPlayer({
           </div>
 
           {/* 2. Below Video: Quick Controls Bar */}
-          <div className={`flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-gray-300 ${theatreMode ? 'hidden' : ''}`}>
+          <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 lg:px-2 text-xs text-gray-300 ${theatreMode ? 'hidden' : ''}`}>
 
             {/* Left Toggles: Light, Ambient, Auto Play, Auto Next, Theatre Mode */}
             <div className="flex flex-wrap items-center gap-4">
@@ -2999,7 +3056,7 @@ export default function MediaServerPlayer({
           </div>
 
           {/* 3. Pink Banner: "You are watching Episode X" + SUB, AUDIO, SPEED Options (Liquid Glass Effect with Ambient Sheen) */}
-          <div className={`transparent-liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center gap-5 shadow-2xl relative overflow-hidden ${theatreMode ? 'hidden' : ''}`}>
+          <div className={`transparent-liquid-glass mx-2.5 sm:mx-4 lg:mx-0 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center gap-5 shadow-2xl relative overflow-hidden ${theatreMode ? 'hidden' : ''}`}>
 
             {/* Subtle Ambient Liquid Sheen Reflections inside SUB/AUDIO/SPEED section */}
             <div className="absolute -top-16 -left-16 w-44 h-44 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />

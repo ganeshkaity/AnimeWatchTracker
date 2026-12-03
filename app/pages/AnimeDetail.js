@@ -2274,10 +2274,22 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
       .then(data => {
         if (!isCancelled && data.success && data.anime) {
           setOnlineData(data.anime);
+          const targetUserId = getUserId();
+          const patch = {};
           if (data.anime.ageRating && (!anime.ageRating || anime.ageRating !== data.anime.ageRating)) {
-            const targetUserId = getUserId();
-            if (db && targetUserId && anime.id) {
-              updateDoc(doc(db, 'users', targetUserId, 'animes', anime.id), { ageRating: data.anime.ageRating }).catch(() => {});
+            patch.ageRating = data.anime.ageRating;
+          }
+          const fetchedOverview = (data.anime.overview || data.anime.synopsis || '').trim();
+          const currentDesc = (anime.overview || anime.synopsis || anime.description || '').trim();
+          const isPlaceholder = !currentDesc || /^Imported YouTube Playlist\s*\(/i.test(currentDesc) || /^Local tracked anime folder from path:/i.test(currentDesc);
+          if (fetchedOverview && isPlaceholder) {
+            patch.overview = fetchedOverview;
+            patch.description = fetchedOverview;
+          }
+          if (Object.keys(patch).length > 0 && anime.id) {
+            upsertLocalAnime({ ...anime, ...patch });
+            if (db && targetUserId) {
+              updateDoc(doc(db, 'users', targetUserId, 'anime', anime.id), patch).catch(() => {});
             }
           }
         }

@@ -40,10 +40,10 @@ function WebseriesSection({
           <button
             type="button"
             onClick={() => router.push('/webseries')}
-            className="px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
+            className="px-3 py-1.5 rounded-xl text-cyan-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-sm"
             title="View All Webseries in Library"
           >
-            <span>All</span>
+            <span>View All</span>
             <ChevronRight size={14} />
           </button>
 

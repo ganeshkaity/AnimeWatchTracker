@@ -98,7 +98,6 @@ function UpcomingAnimesSection({
     <section ref={sentinelRef} id="upcoming-animes" className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Tv size={18} className="text-[#7c5cff]" />
           <h2 className="text-lg sm:text-xl font-extrabold tracking-wide text-white">
             Upcoming Animes
           </h2>

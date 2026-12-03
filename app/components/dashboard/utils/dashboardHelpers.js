@@ -109,7 +109,47 @@ export const GENRES_LIST = [
   "Time Travel", "Vampires"
 ];
 
-export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList = [], moviesList = [], webseriesList = []) => {
+export const isPlaceholderHeroDescription = (str) => {
+  if (typeof str !== 'string') return true;
+  const trimmed = str.replace(/<[^>]*>?/gm, '').trim();
+  if (!trimmed) return true;
+  return (
+    /^Imported YouTube Playlist\s*\(/i.test(trimmed) ||
+    /^Local tracked anime folder from path:/i.test(trimmed) ||
+    /^Local tracked manga directory from path:/i.test(trimmed) ||
+    /^Local tracked audio story from path:/i.test(trimmed) ||
+    /^Local tracked movie file:/i.test(trimmed) ||
+    /^Local tracked web series:/i.test(trimmed)
+  );
+};
+
+export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList = [], moviesList = [], webseriesList = [], dbEpCounts = {}, dbDescriptions = {}) => {
+  const resolveHeroDescription = (item, mediaType) => {
+    const candidates = [
+      dbDescriptions[`${mediaType}:${item.id}`],
+      item.description,
+      item.overview,
+      item.synopsis,
+      item.omdb?.plot,
+    ];
+    for (const cand of candidates) {
+      if (typeof cand === 'string' && !isPlaceholderHeroDescription(cand)) {
+        return cand.replace(/<[^>]*>?/gm, '').trim();
+      }
+    }
+    return '';
+  };
+
+  const sumSeasonsEpisodes = (seasons) => {
+    if (!Array.isArray(seasons) || seasons.length === 0) return 0;
+    return seasons.reduce((sum, s) => {
+      if (!s) return sum;
+      if (Array.isArray(s.episodes) && s.episodes.length > 0) return sum + s.episodes.length;
+      const c = Number(s.episodeCount || s.episode_count || s.episodesCount || 0);
+      return sum + (isNaN(c) ? 0 : c);
+    }, 0);
+  };
+
   const formattedAnimes = (animesList || []).map(anime => {
     let genres = [];
     if (Array.isArray(anime.genres)) {
@@ -120,8 +160,19 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
     const validGenres = genres.filter(g => GENRES_LIST.includes(g) && g !== 'All');
 
     const totalSeasons = anime.seasonsCount ? Number(anime.seasonsCount) : (anime.totalSeasons ? Number(anime.totalSeasons) : (Array.isArray(anime.seasons) && anime.seasons.length > 0 ? anime.seasons.length : 1));
-    const totalEpisodes = anime.totalEpisodes ? Number(anime.totalEpisodes) : (anime.episodesCount ? Number(anime.episodesCount) : (anime.episodeCount || 0));
-    const epDisplay = totalEpisodes > 0 ? `${totalEpisodes} EP` : (anime.episodeCount ? `${anime.episodeCount} EP` : 'Anime');
+    const dbCount = Number(dbEpCounts[`anime:${anime.id}`] || dbEpCounts[anime.id] || 0);
+    const inlineEpLen = Array.isArray(anime.episodes) ? anime.episodes.length : 0;
+    const seasonsEpTotal = sumSeasonsEpisodes(anime.seasons);
+    const totalEpisodes = Math.max(
+      isNaN(dbCount) ? 0 : dbCount,
+      inlineEpLen,
+      Number(anime.totalEpisodes || 0) || 0,
+      Number(anime.episodesCount || 0) || 0,
+      Number(anime.numberOfEpisodes || anime.number_of_episodes || 0) || 0,
+      Number(anime.episodeCount || 0) || 0,
+      seasonsEpTotal
+    );
+    const epDisplay = totalEpisodes > 0 ? `${totalEpisodes} EP` : 'Anime';
     const pct = getAnimeProgressPercent(anime);
 
     const animePoster = anime.posterUrl || anime.coverUrl || anime.coverImage || resolveHeroImg(anime.thumbnailBase64) || resolveHeroImg(anime.thumbnailPath) || null;
@@ -134,6 +185,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       isAudio: false,
       isMovie: false,
       isWebseries: false,
+      isYouTube: Boolean(anime.isYouTube || (typeof anime.folderPath === 'string' && (anime.folderPath.startsWith('http') || anime.folderPath.startsWith('youtube://')))),
       title: (anime?.title || 'UNTITLED ANIME').toString().toUpperCase(),
       japaneseTitle: anime.japaneseTitle || 'LOCAL LIBRARY',
       logoUrl: anime.logoUrl || null,
@@ -152,7 +204,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       language: anime.language || 'SUB / DUB',
       studio: anime.studio || 'Tracked Folder',
       genres: validGenres.length > 0 ? validGenres : ['Anime'],
-      description: anime.description || `Local tracked anime folder from path: ${anime.folderPath || ''}`,
+      description: resolveHeroDescription(anime, 'anime'),
       progressPercent: pct,
       inProgress: pct > 0 && pct < 100,
       lastActivity: new Date(anime.lastOpenedAt || anime.updatedAt || anime.createdAt || 0).getTime(),
@@ -169,7 +221,14 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
     }
     const validGenres = genres.filter(g => GENRES_LIST.includes(g) && g !== 'All');
 
-    const totalChapters = manga.totalChapters ? Number(manga.totalChapters) : (manga.chapterCount || 0);
+    const dbChapCount = Number(dbEpCounts[`manga:${manga.id}`] || dbEpCounts[manga.id] || 0);
+    const inlineChapLen = Array.isArray(manga.chapters) ? manga.chapters.length : 0;
+    const totalChapters = Math.max(
+      isNaN(dbChapCount) ? 0 : dbChapCount,
+      inlineChapLen,
+      Number(manga.totalChapters || 0) || 0,
+      Number(manga.chapterCount || 0) || 0
+    );
     const completedChapters = manga.completedChapters || 0;
     let chDisplay = `${totalChapters} Chapters`;
     if (completedChapters > 0 && completedChapters !== totalChapters) {
@@ -202,7 +261,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       language: 'Reader PDF',
       studio: 'Manga Library',
       genres: validGenres.length > 0 ? validGenres : ['Manga', 'Comics'],
-      description: manga.description || `Local tracked manga directory from path: ${manga.folderPath || ''}`,
+      description: resolveHeroDescription(manga, 'manga'),
       progressPercent: pct,
       inProgress,
       lastActivity: new Date(manga.lastOpenedAt || manga.updatedAt || manga.createdAt || 0).getTime(),
@@ -218,7 +277,14 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       genres = story.genres.split(',').map(g => g.trim());
     }
     const validGenres = genres.filter(g => GENRES_LIST.includes(g) && g !== 'All');
-    const totalTracks = story.totalTracks || story.trackCount || 0;
+    const dbTrackCount = Number(dbEpCounts[`audioStory:${story.id}`] || dbEpCounts[story.id] || 0);
+    const inlineTrackLen = Array.isArray(story.tracks) ? story.tracks.length : 0;
+    const totalTracks = Math.max(
+      isNaN(dbTrackCount) ? 0 : dbTrackCount,
+      inlineTrackLen,
+      Number(story.totalTracks || 0) || 0,
+      Number(story.trackCount || 0) || 0
+    );
     const completedTracks = story.completedTracks || 0;
     const trackDisplay = completedTracks > 0
       ? `${completedTracks}/${totalTracks} Tracks`
@@ -246,7 +312,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       language: 'Local Audio',
       studio: story.studio || 'Audio Library',
       genres: validGenres.length > 0 ? validGenres : ['Audio Story'],
-      description: story.description || story.synopsis || `Local tracked audio story from path: ${story.folderPath || ''}`,
+      description: resolveHeroDescription(story, 'audioStory'),
       progressPercent: pct,
       inProgress,
       lastActivity: new Date(story.lastOpenedAt || story.updatedAt || story.createdAt || 0).getTime(),
@@ -275,6 +341,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       isAudio: false,
       isMovie: true,
       isWebseries: false,
+      isYouTube: Boolean(movie.isYouTube || movie.youtubeUrl || movie.youtubeId),
       title: (movie?.title || 'UNTITLED MOVIE').toString().toUpperCase(),
       logoUrl: movie.logoUrl || null,
       poster: moviePoster,
@@ -292,7 +359,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       language: (movie.language || 'English').toUpperCase(),
       studio: (movie.productionCountries && movie.productionCountries[0]) || 'Cinema',
       genres: validGenres.length > 0 ? validGenres : ['Movie'],
-      description: movie.overview || `Local tracked movie file: ${movie.localFileName || ''}`,
+      description: resolveHeroDescription(movie, 'movie'),
       progressPercent: pct,
       inProgress,
       lastActivity: new Date(movie.lastWatchedAt || movie.lastOpenedAt || movie.updatedAt || movie.addedAt || 0).getTime(),
@@ -310,8 +377,19 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
     const validGenres = genres.filter(g => GENRES_LIST.includes(g) && g !== 'All');
 
     const totalSeasons = series.seasonsCount ? Number(series.seasonsCount) : (series.totalSeasons ? Number(series.totalSeasons) : (Array.isArray(series.seasons) && series.seasons.length > 0 ? series.seasons.length : 1));
-    const totalEpisodes = series.totalEpisodes ? Number(series.totalEpisodes) : (series.episodesCount ? Number(series.episodesCount) : (series.episodeCount || 0));
-    const epDisplay = totalEpisodes > 0 ? `${totalEpisodes} EP` : (series.episodeCount ? `${series.episodeCount} EP` : 'TV Series');
+    const dbCount = Number(dbEpCounts[`webseries:${series.id}`] || dbEpCounts[series.id] || 0);
+    const inlineEpLen = Array.isArray(series.episodes) ? series.episodes.length : 0;
+    const seasonsEpTotal = sumSeasonsEpisodes(series.seasons);
+    const totalEpisodes = Math.max(
+      isNaN(dbCount) ? 0 : dbCount,
+      inlineEpLen,
+      Number(series.totalEpisodes || 0) || 0,
+      Number(series.episodesCount || 0) || 0,
+      Number(series.numberOfEpisodes || series.number_of_episodes || 0) || 0,
+      Number(series.episodeCount || 0) || 0,
+      seasonsEpTotal
+    );
+    const epDisplay = totalEpisodes > 0 ? `${totalEpisodes} EP` : 'TV Series';
 
     const pct = Number(series.progressPercent || 0);
     const isCompleted = Boolean(series.watched || series.isWatched || series.watchStatus === 'Completed' || pct >= 100);
@@ -332,6 +410,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       isAudio: false,
       isMovie: false,
       isWebseries: true,
+      isYouTube: Boolean(series.isYouTube || series.youtubePlaylistUrl || (typeof series.folderPath === 'string' && (series.folderPath.startsWith('http') || series.folderPath.startsWith('youtube://')))),
       title: (series?.title || 'UNTITLED SERIES').toString().toUpperCase(),
       japaneseTitle: series.originalTitle || series.title || 'WEB SERIES',
       logoUrl: series.logoUrl || null,
@@ -350,7 +429,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       language: (series.language || 'English').toUpperCase(),
       studio: (series.productionCountries && series.productionCountries[0]) || 'Web Series',
       genres: validGenres.length > 0 ? validGenres : ['Web Series', 'Drama'],
-      description: series.overview || series.description || `Local tracked web series: ${series.folderPath || ''}`,
+      description: resolveHeroDescription(series, 'webseries'),
       progressPercent: pct,
       inProgress,
       lastActivity: new Date(series.lastWatchedAt || series.lastOpenedAt || series.updatedAt || series.addedAt || series.createdAt || 0).getTime(),
@@ -366,6 +445,7 @@ export const getHeroSlides = (animesList = [], mangasList = [], audioStoriesList
       isAudio: false,
       isMovie: false,
       isWebseries: false,
+      isYouTube: false,
       title: 'WELCOME TO GANESHSPACE',
       japaneseTitle: 'ガネシュスペースへようこそ',
       banner: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=1600&auto=format&fit=crop',

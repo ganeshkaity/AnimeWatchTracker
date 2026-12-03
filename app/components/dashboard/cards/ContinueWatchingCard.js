@@ -63,9 +63,9 @@ function ContinueWatchingCard({
 
         {/* Rating Badge (Top-Left) */}
         {displayRating && (
-          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-black/85 border border-white/20 text-[10px] font-black text-white flex items-center gap-1 shadow-md pointer-events-none">
+          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
             <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
-            <span className="leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">{displayRating}</span>
+            <span className="leading-none">{displayRating}</span>
           </div>
         )}
 

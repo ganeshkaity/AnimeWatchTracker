@@ -16,7 +16,7 @@ const GENRE_ROW_DEFINITIONS = [
   { id: 'romance-drama', title: 'Romance & Drama', filterGenre: 'Romance', mediaFilter: 'all' },
   { id: 'scifi-fantasy', title: 'Sci-Fi & Fantasy', filterGenre: 'Sci-Fi', mediaFilter: 'all' },
   { id: 'comedy-slice', title: 'Comedy & Slice of Life', filterGenre: 'Comedy', mediaFilter: 'all' },
-  { id: 'crime-thriller', title: 'Crime & Mystery Thrillers', filterGenre: 'Crime', mediaFilter: 'all' },
+  { id: 'crime-thriller', title: 'Crime Thrillers', filterGenre: 'Crime', mediaFilter: 'all' },
 ];
 
 function EndlessGenreSections({

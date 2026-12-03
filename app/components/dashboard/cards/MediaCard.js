@@ -56,24 +56,24 @@ function MediaCard({
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
 
-        {/* Rating Badge (Top-Left) - High performance crisp solid badge without backdrop filter lag */}
+        {/* Rating Badge (Top-Left) */}
         {displayRating && (
-          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-black/85 border border-white/20 text-[10px] font-black text-white flex items-center gap-1 shadow-md pointer-events-none">
+          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
             <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
-            <span className="leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">{displayRating}</span>
+            <span className="leading-none">{displayRating}</span>
           </div>
         )}
 
         {/* Red YouTube Logo Badge if YouTube folder */}
         {isYouTube && (
-          <div className={`absolute top-2 ${onMobileMenuToggle ? 'right-9 md:right-2' : 'right-2'} z-10 p-1 bg-black/85 rounded-md flex items-center justify-center shadow-md border border-red-500/40 pointer-events-none`}>
+          <div className={`absolute top-2 ${onMobileMenuToggle ? 'right-9 md:right-2' : 'right-2'} z-10 p-1 bg-black/45 backdrop-blur-md rounded-full flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.4)] border border-red-400/50 pointer-events-none`}>
             <YoutubeLogo size={14} />
           </div>
         )}
 
-        {/* Indian Age Rating Badge (Top-Right) */}
+        {/* Indian Age Rating Badge (Top-Right) - Matches Rating Badge */}
         {itemAgeRating && (
-          <div className="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-black/85 border border-white/20 text-[9px] font-black text-white flex items-center shadow-md pointer-events-none tracking-wider drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          <div className="absolute top-2 right-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none tracking-wide leading-none">
             {itemAgeRating}
           </div>
         )}

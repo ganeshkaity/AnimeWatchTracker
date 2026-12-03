@@ -8,9 +8,9 @@
  * - Uses local date keys (`YYYY-MM-DD`) so only Today + the next 6 upcoming days are shown (no past days).
  */
 
-import { collection, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { idbGetAll, idbPut } from './mediaIndexedDB';
+import { idbDelete, idbGetAll, idbPut } from './mediaIndexedDB';
 import { getUserId } from './localStore';
 
 const WEEKDAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -47,15 +47,20 @@ export function getTodayDayId() {
 }
 
 /**
- * Returns the upcoming 7 days starting from Today (no past days).
+ * Returns the current calendar week (Sunday through Saturday).
+ * Stays fixed on Sunday–Saturday until the week ends after Saturday.
  */
-export function getUpcoming7Days() {
-  const base = new Date();
-  base.setHours(0, 0, 0, 0);
+export function getCurrentWeekDays() {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const sunday = new Date(now);
+  sunday.setDate(now.getDate() - now.getDay());
+
+  const todayKey = toLocalDateKey(now);
   const days = [];
   for (let offset = 0; offset < 7; offset++) {
-    const d = new Date(base);
-    d.setDate(base.getDate() + offset);
+    const d = new Date(sunday);
+    d.setDate(sunday.getDate() + offset);
     const dayIdx = d.getDay();
     const id = toLocalDateKey(d);
     days.push({
@@ -63,11 +68,15 @@ export function getUpcoming7Days() {
       short: WEEKDAY_SHORT[dayIdx],
       label: WEEKDAY_FULL[dayIdx],
       dateLabel: `${MONTH_SHORT[d.getMonth()]} ${d.getDate()}`,
-      isToday: offset === 0,
+      isToday: id === todayKey,
       dayIndex: dayIdx,
     });
   }
   return days;
+}
+
+export function getUpcoming7Days() {
+  return getCurrentWeekDays();
 }
 
 export function getEmptyDaySlots() {
@@ -98,8 +107,16 @@ export function getWeeklySchedule() {
   return { ...scheduleMemory };
 }
 
-async function applyRemoteDocs(docs) {
+const deletedStaleKeys = new Set();
+
+function getCurrentWeekStartKey() {
+  return getCurrentWeekDays()[0]?.id || getTodayDayId();
+}
+
+async function applyRemoteDocs(docs, explicitUserId = null) {
   if (!Array.isArray(docs) || docs.length === 0) return;
+  const weekStartKey = getCurrentWeekStartKey();
+  const uid = explicitUserId || getUserId();
   const idbRecords = await idbGetAll('weekly_schedule').catch(() => []);
   const idbMap = new Map((idbRecords || []).map((r) => [r.id, r]));
   const nextMem = { ...scheduleMemory };
@@ -109,6 +126,26 @@ async function applyRemoteDocs(docs) {
     const remote = typeof d.data === 'function' ? d.data() : d;
     const dateKey = remote?.id || d.id;
     if (!dateKey) continue;
+
+    // Delete previous week's schedule documents from Firestore & local stores
+    if (dateKey < weekStartKey) {
+      if (nextMem[dateKey]) {
+        delete nextMem[dateKey];
+        changed = true;
+      }
+      if (idbMap.has(dateKey)) {
+        void idbDelete('weekly_schedule', dateKey).catch(() => {});
+      }
+      if (db && uid && !deletedStaleKeys.has(d.id)) {
+        deletedStaleKeys.add(d.id);
+        void deleteDoc(doc(db, 'users', uid, 'weeklySchedule', d.id)).catch((err) => {
+          deletedStaleKeys.delete(d.id);
+          console.warn('[scheduleStore] Failed to delete previous week doc from Firestore:', d.id, err);
+        });
+      }
+      continue;
+    }
+
     const localRec = idbMap.get(dateKey);
     const remoteUpdated = Number(remote?.updatedAt) || 0;
     const localUpdated = Number(localRec?.updatedAt) || 0;
@@ -178,13 +215,21 @@ export async function hydrateScheduleFromDB(explicitUserId = null) {
   }
 
   hydrationPromise = (async () => {
-    // 1. Load from IndexedDB
+    const weekStartKey = getCurrentWeekStartKey();
+
+    // 1. Load from IndexedDB and purge any records from previous weeks
     try {
       const idbRecords = await idbGetAll('weekly_schedule');
       if (Array.isArray(idbRecords) && idbRecords.length > 0) {
         const nextMem = { ...scheduleMemory };
         for (const rec of idbRecords) {
-          if (rec?.id && rec?.slots) {
+          if (!rec?.id) continue;
+          if (rec.id < weekStartKey) {
+            delete nextMem[rec.id];
+            void idbDelete('weekly_schedule', rec.id).catch(() => {});
+            continue;
+          }
+          if (rec.slots) {
             nextMem[rec.id] = normalizeDaySlots(rec.slots);
           }
         }
@@ -195,13 +240,13 @@ export async function hydrateScheduleFromDB(explicitUserId = null) {
       console.warn('[scheduleStore] IndexedDB read failed:', err);
     }
 
-    // 2. Fetch from Firestore and merge
+    // 2. Fetch from Firestore, delete previous weeks' docs, and merge current week
     try {
       const uid = explicitUserId || getUserId();
       if (db && uid) {
         const snap = await getDocs(collection(db, 'users', uid, 'weeklySchedule'));
         if (!snap.empty) {
-          await applyRemoteDocs(snap.docs);
+          await applyRemoteDocs(snap.docs, uid);
         }
       }
     } catch (err) {
@@ -239,7 +284,7 @@ export function subscribeSchedule(explicitUserId = null) {
       collection(db, 'users', uid, 'weeklySchedule'),
       (snap) => {
         if (!snap.empty) {
-          void applyRemoteDocs(snap.docs);
+          void applyRemoteDocs(snap.docs, uid);
         }
       },
       (err) => {

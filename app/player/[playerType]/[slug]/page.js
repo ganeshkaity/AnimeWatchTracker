@@ -74,6 +74,22 @@ export default function PlayerPage() {
           }
         }
 
+        // Helper to sort episodes and choose best resume episode if ?ep= wasn't specified
+        const sortEps = (list) => [...list].sort(
+          (a, b) =>
+            (Number(a.seasonNumber || 1) - Number(b.seasonNumber || 1)) ||
+            ((Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0))
+        );
+        const pickResumeEpId = (list) => {
+          if (!list || list.length === 0) return null;
+          const inProgress = list
+            .filter((e) => (e.lastPositionSeconds > 0 || e.watchedSeconds > 0) && !e.isWatched)
+            .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+          if (inProgress.length > 0) return inProgress[0].id;
+          const firstUnwatched = list.find((e) => !e.isWatched);
+          return (firstUnwatched || list[0]).id;
+        };
+
         // Check if webseries
         let localSeries = getLocalWebseriesItem(animeId);
         if (isWebseriesType || localSeries) {
@@ -85,13 +101,13 @@ export default function PlayerPage() {
             wsEps = dbEps;
           }
           if (wsEps.length > 0) {
-            wsEps.sort((a, b) => (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0));
+            wsEps = sortEps(wsEps);
             if (qualityParam) {
               wsEps = wsEps.map(e => ({ ...e, selectedQuality: qualityParam }));
             }
             setEpisodes(wsEps);
-            if (!activeEpId && wsEps.length > 0) {
-              setActiveEpId(wsEps[0].id);
+            if (!activeEpId) {
+              setActiveEpId(pickResumeEpId(wsEps));
             }
             setLoading(false);
             return;
@@ -106,6 +122,8 @@ export default function PlayerPage() {
           localEps = dbEps;
         }
 
+        localEps = sortEps(localEps);
+
         // Apply quality override if provided in query params
         if (qualityParam) {
           localEps = localEps.map(e => ({ ...e, selectedQuality: qualityParam }));
@@ -113,7 +131,7 @@ export default function PlayerPage() {
 
         setEpisodes(localEps);
         if (!activeEpId && localEps.length > 0) {
-          setActiveEpId(localEps[0].id);
+          setActiveEpId(pickResumeEpId(localEps));
         }
       } catch (err) {
         console.error('[PlayerPage] Error loading episodes:', err);
@@ -157,9 +175,12 @@ export default function PlayerPage() {
     );
   }
 
+  const resolvedEpisode = episodes.find((e) => e.id === currentEpisodeId);
+  const useYoutubePlayer = playerType === 'youtube' || playerType === 'ytdlp' || playerType === 'yt-dlp' || Boolean(resolvedEpisode?.isYouTube || resolvedEpisode?.youtubeId);
+
   return (
     <div className="min-h-screen bg-black text-white">
-      {playerType === 'youtube' || playerType === 'ytdlp' || playerType === 'yt-dlp' ? (
+      {useYoutubePlayer ? (
         <YoutubePlayerContainer
           animeId={animeId}
           episodeId={currentEpisodeId}

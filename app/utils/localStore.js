@@ -25,6 +25,7 @@ const PREF_KEYS = {
   USER_ID: 'watchanime_user_id',
   SETTINGS: 'watchanime_settings',
   VAULT_PIN: 'watchanime_vault_pin',
+  VAULT_IDS: 'watchanime_vault_ids',
   RECENTLY_WATCHED: 'watchanime_recently_watched',
   SLIDER_PROGRESS: 'watchanime_slider_progress',
   MANUAL_OFFLINE: 'watchanime_manual_offline',
@@ -41,6 +42,9 @@ const memoryStore = {
   audio_stories: [],
   notes: [],
   vault_items: [],
+  vault_ids: [],
+  vaultHydrated: false,
+  vaultFirestoreSynced: false,
   dirty_queue: [],
   anime_episodes: new Map(),
   webseries_episodes: new Map(),
@@ -110,7 +114,17 @@ if (typeof window !== 'undefined') {
     if (Array.isArray(nt)) memoryStore.notes = nt;
 
     const vt = readLegacy('watchanime_vault_items');
-    if (Array.isArray(vt)) memoryStore.vault_items = vt;
+    if (Array.isArray(vt)) {
+      memoryStore.vault_items = vt;
+      memoryStore.vault_ids = vt.map((it) => it?.id).filter(Boolean);
+      memoryStore.vaultHydrated = true;
+    }
+
+    const vIds = readPref(PREF_KEYS.VAULT_IDS);
+    if (Array.isArray(vIds)) {
+      memoryStore.vault_ids = vIds;
+      memoryStore.vaultHydrated = true;
+    }
 
     const dq = readLegacy('watchanime_dirty_queue');
     if (Array.isArray(dq)) memoryStore.dirty_queue = dq;
@@ -213,9 +227,13 @@ async function hydrateFromIndexedDB() {
     // Handle Vault Items
     if (vaultItems && vaultItems.length > 0) {
       memoryStore.vault_items = vaultItems;
+      const ids = vaultItems.map((it) => it?.id).filter(Boolean);
+      memoryStore.vault_ids = ids;
+      writePref(PREF_KEYS.VAULT_IDS, ids);
     } else if (memoryStore.vault_items.length > 0) {
       await idbPutBatch('vault_items', memoryStore.vault_items);
     }
+    memoryStore.vaultHydrated = true;
 
     // Handle Dirty Queue
     if (dirtyQueue && dirtyQueue.length > 0) {
@@ -957,12 +975,30 @@ export function getVaultItems() {
 }
 
 export function getVaultIdSet() {
-  return new Set((memoryStore.vault_items || []).map((it) => it.id));
+  const set = new Set(memoryStore.vault_ids || []);
+  for (const it of memoryStore.vault_items || []) {
+    if (it?.id) set.add(it.id);
+  }
+  return set;
+}
+
+export function isVaultReady() {
+  if (typeof window === 'undefined') return false;
+  if (memoryStore.vaultFirestoreSynced) return true;
+  if (memoryStore.vault_ids.length > 0 || memoryStore.vault_items.length > 0) return true;
+  try {
+    if (localStorage.getItem(PREF_KEYS.VAULT_IDS) !== null) return true;
+  } catch (_) {}
+  return false;
 }
 
 function applyVaultItemsLocal(items) {
   const list = Array.isArray(items) ? items : [];
+  const ids = list.map((it) => it?.id).filter(Boolean);
   memoryStore.vault_items = list;
+  memoryStore.vault_ids = ids;
+  memoryStore.vaultHydrated = true;
+  writePref(PREF_KEYS.VAULT_IDS, ids);
   idbClear('vault_items').then(() => idbPutBatch('vault_items', list));
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('vault_items_updated'));
@@ -1034,14 +1070,29 @@ export function subscribeVaultFromDB(explicitUid = null) {
   vaultItemsUnsubscribe = onSnapshot(
     doc(db, 'users', uid, 'settings', 'vault_items'),
     (snap) => {
+      memoryStore.vaultFirestoreSynced = true;
       if (snap.exists()) {
         const data = snap.data();
         if (Array.isArray(data?.items)) {
           applyVaultItemsLocal(data.items);
+          return;
         }
       }
+      writePref(
+        PREF_KEYS.VAULT_IDS,
+        (memoryStore.vault_items || []).map((it) => it?.id).filter(Boolean)
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('vault_items_updated'));
+      }
     },
-    (err) => console.warn('[localStore] Vault items snapshot error:', err)
+    (err) => {
+      console.warn('[localStore] Vault items snapshot error:', err);
+      memoryStore.vaultFirestoreSynced = true;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('vault_items_updated'));
+      }
+    }
   );
 
   return () => {

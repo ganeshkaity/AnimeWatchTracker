@@ -5,12 +5,11 @@ export default function HeroSkeleton() {
     <section
       aria-hidden="true"
       id="hero"
-      className="relative w-full overflow-hidden shadow-2xl bg-[#07090f] h-[98vh] min-h-[580px] max-h-[98vh] flex items-end animate-pulse"
-      style={{ aspectRatio: '16 / 9' }}
+      className="relative w-full overflow-hidden shadow-2xl bg-[#07090f] aspect-video md:aspect-auto md:h-[98vh] md:min-h-[580px] md:max-h-[98vh] flex items-end animate-pulse"
     >
       {/* Top Dark Vignette */}
       <div
-        className="absolute top-0 inset-x-0 h-44 sm:h-52 md:h-64 z-20 pointer-events-none"
+        className="absolute top-0 inset-x-0 h-14 sm:h-20 md:h-28 z-20 pointer-events-none"
         style={{
           background: 'linear-gradient(180deg, rgba(7, 9, 15, 0.98) 0%, rgba(7, 9, 15, 0.85) 30%, rgba(7, 9, 15, 0.45) 70%, transparent 100%)'
         }}
