@@ -40,8 +40,7 @@ function ContinueWatchingCard({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className="group relative flex-none w-44 sm:w-52 md:w-60 lg:w-64 aspect-[16/9] rounded-lg overflow-hidden bg-[#0d121f] border border-white/10 hover:border-amber-400/50 hover:shadow-2xl hover:shadow-black/90 hover:-translate-y-1 transition-[transform,border-color,box-shadow] duration-200 cursor-pointer flex flex-col select-none will-change-transform"
-      style={{ transform: 'translateZ(0)' }}
+      className="group relative flex-none w-44 sm:w-52 md:w-60 lg:w-64 aspect-[16/9] rounded-lg overflow-hidden bg-[#0d121f] border border-white/10 md:hover:border-amber-400/50 md:hover:shadow-2xl md:hover:shadow-black/90 md:hover:-translate-y-1 transition-[transform,border-color,box-shadow] duration-200 cursor-pointer flex flex-col select-none md:will-change-transform"
     >
       <div className="relative w-full h-full overflow-hidden bg-black/60">
         {backdropImg ? (
@@ -49,7 +48,7 @@ function ContinueWatchingCard({
             src={backdropImg}
             alt={title || 'Media backdrop'}
             title={title || ''}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-cover md:group-hover:scale-105 md:transition-transform md:duration-500"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center text-gray-500 gap-1.5 p-3">
@@ -63,7 +62,7 @@ function ContinueWatchingCard({
 
         {/* Rating Badge (Top-Left) */}
         {displayRating && (
-          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
+          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/65 md:bg-black/40 md:backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
             <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
             <span className="leading-none">{displayRating}</span>
           </div>
@@ -86,9 +85,9 @@ function ContinueWatchingCard({
           </div>
         )}
 
-        {/* Hover Center Play Button Action */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
-          <div className="w-10 h-10 rounded-full bg-black/70 sm:backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform">
+        {/* Hover Center Play Button Action (Desktop only) */}
+        <div className="hidden md:flex absolute inset-0 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+          <div className="w-10 h-10 rounded-full bg-black/70 backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform">
             <Play size={18} className="fill-white translate-x-0.5" />
           </div>
         </div>

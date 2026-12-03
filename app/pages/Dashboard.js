@@ -349,6 +349,8 @@ export default function Dashboard({ onSelectAnime }) {
   }, [activePreview]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth < 768) return;
+
     const handleScroll = () => {
       isScrollingRef.current = true;
       if (activePreviewRef.current) {

@@ -45,20 +45,19 @@ function MediaCard({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`group relative flex-none w-32 sm:w-36 md:w-40 rounded-lg overflow-hidden bg-[#0d121f] border border-white/10 ${accentBorder} hover:shadow-2xl hover:shadow-black/80 hover:-translate-y-1 transition-[transform,border-color,box-shadow] duration-200 cursor-pointer flex flex-col will-change-transform select-none`}
-      style={{ transform: 'translateZ(0)' }}
+      className={`group relative flex-none w-32 sm:w-36 md:w-40 rounded-lg overflow-hidden bg-[#0d121f] border border-white/10 ${accentBorder} md:hover:shadow-2xl md:hover:shadow-black/80 md:hover:-translate-y-1 transition-[transform,border-color,box-shadow] duration-200 cursor-pointer flex flex-col md:will-change-transform select-none`}
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-black/60">
         <CachedImage
           src={coverImg}
           alt={item?.title || 'Media poster'}
           title={item?.title || ''}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-cover md:group-hover:scale-105 md:transition-transform md:duration-500"
         />
 
         {/* Rating Badge (Top-Left) */}
         {displayRating && (
-          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
+          <div className="absolute top-2 left-2 z-10 h-5 px-2 rounded-full bg-black/65 md:bg-black/40 md:backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none">
             <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
             <span className="leading-none">{displayRating}</span>
           </div>
@@ -66,14 +65,14 @@ function MediaCard({
 
         {/* Red YouTube Logo Badge if YouTube folder */}
         {isYouTube && (
-          <div className={`absolute top-2 ${onMobileMenuToggle ? 'right-9 md:right-2' : 'right-2'} z-10 p-1 bg-black/45 backdrop-blur-md rounded-full flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.4)] border border-red-400/50 pointer-events-none`}>
+          <div className={`absolute top-2 ${onMobileMenuToggle ? 'right-9 md:right-2' : 'right-2'} z-10 p-1 bg-black/70 md:bg-black/45 md:backdrop-blur-md rounded-full flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.4)] border border-red-400/50 pointer-events-none`}>
             <YoutubeLogo size={14} />
           </div>
         )}
 
         {/* Indian Age Rating Badge (Top-Right) - Matches Rating Badge */}
         {itemAgeRating && (
-          <div className="absolute top-2 right-2 z-10 h-5 px-2 rounded-full bg-black/40 backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none tracking-wide leading-none">
+          <div className="absolute top-2 right-2 z-10 h-5 px-2 rounded-full bg-black/65 md:bg-black/40 md:backdrop-blur-md border border-white/30 text-[10px] font-extrabold text-white flex items-center shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(0,0,0,0.4)] pointer-events-none tracking-wide leading-none">
             {itemAgeRating}
           </div>
         )}

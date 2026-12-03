@@ -92,15 +92,16 @@ function PopularGenresSection() {
             <div
               key={genre.id}
               onClick={() => router.push(`/results?genre=${encodeURIComponent(genre.name)}`)}
-              className={`relative flex-none w-52 sm:w-60 md:w-64 h-28 sm:h-32 rounded-2xl overflow-hidden border border-white/15 hover:border-white/35 bg-gradient-to-br ${genre.bgGradient} transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(0,0,0,0.6)] cursor-pointer group`}
+              className={`relative flex-none w-52 sm:w-60 md:w-64 h-28 sm:h-32 rounded-2xl overflow-hidden border border-white/15 md:hover:border-white/35 bg-gradient-to-br ${genre.bgGradient} transition-all duration-300 md:hover:-translate-y-0.5 md:hover:shadow-[0_12px_30px_rgba(0,0,0,0.6)] cursor-pointer group`}
             >
               {/* Rich Full-Color Thematic Background Image */}
               <div className="absolute inset-0 overflow-hidden pointer-events-none">
                 <img
                   src={genre.image}
                   alt={genre.name}
-                  className="w-full h-full object-cover object-center opacity-65 group-hover:opacity-85 group-hover:scale-110 transition-all duration-500 saturate-125"
+                  className="w-full h-full object-cover object-center opacity-65 md:group-hover:opacity-85 md:group-hover:scale-110 md:transition-all md:duration-500 saturate-125"
                   loading="lazy"
+                  decoding="async"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
               </div>
@@ -108,7 +109,7 @@ function PopularGenresSection() {
               {/* Top-Right Glass Icon Pill */}
               <div className="relative z-10 flex flex-col justify-between h-full p-3.5 sm:p-4">
                 <div className="flex items-center justify-end">
-                  <div className="w-8 h-8 rounded-xl bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-white group-hover:text-black transition-all duration-300 shadow-md">
+                  <div className="w-8 h-8 rounded-xl bg-black/65 md:bg-black/50 md:backdrop-blur-md border border-white/15 flex items-center justify-center text-white/90 md:group-hover:bg-white md:group-hover:text-black transition-all duration-300 shadow-md">
                     <Icon size={15} />
                   </div>
                 </div>

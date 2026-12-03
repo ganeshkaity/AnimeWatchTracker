@@ -410,17 +410,9 @@ function DashboardHero({
           className="hidden md:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex-col items-center gap-1 group cursor-pointer focus:outline-none"
         >
           <div className="w-5 h-8 rounded-full border-2 border-white/60 group-hover:border-white bg-black/30 backdrop-blur-sm flex justify-center pt-1.5 transition-colors shadow-md">
-            <motion.span
-              animate={{ y: [0, 7, 0], opacity: [1, 0.35, 1] }}
-              transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-              className="w-1 h-1.5 rounded-full bg-white"
-            />
+            <span className="w-1 h-1.5 rounded-full bg-white animate-bounce" />
           </div>
-          <motion.div
-            animate={{ y: [0, 2.5, 0], opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-            className="w-1.5 h-1.5 border-r-[1.5px] border-b-[1.5px] border-white/70 rotate-45"
-          />
+          <div className="w-1.5 h-1.5 border-r-[1.5px] border-b-[1.5px] border-white/70 rotate-45 animate-pulse" />
         </button>
 
         {/* Slider Navigation Chevron Controls (Liquid Glass Effect, No Dots) */}

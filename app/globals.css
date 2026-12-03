@@ -32,14 +32,34 @@
 
 /* Performance: CSS Containment for offscreen dashboard sections */
 .dashboard-section-contain {
+  contain: layout style paint;
   content-visibility: auto;
-  contain-intrinsic-size: 1px 360px;
+  contain-intrinsic-size: auto 320px;
 }
 
-/* Performance: GPU-accelerated touch scroll for mobile horizontal lists */
+/* Performance: Touch scroll for horizontal lists (no forced giant offscreen layer) */
 .smooth-scroll-gpu {
   -webkit-overflow-scrolling: touch;
-  transform: translateZ(0);
+  overscroll-behavior-x: contain;
+}
+
+/* Mobile GPU optimization: use lighter backdrop blur & disable expensive glass blurs on scrolling cards */
+@media (max-width: 767px) {
+  .nav-liquid-glass,
+  .liquid-glass-search,
+  .liquid-glass-chevron,
+  .glass-navbar {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+  }
+
+  .liquid-glass-item,
+  .glass-card,
+  .glass-panel,
+  .glass-chip {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 /* All page content sits above z-index 0 */
@@ -268,6 +288,8 @@ body > * {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 /* Glow & Accent Helpers */

@@ -74,7 +74,7 @@ function ThisWeekSection() {
   };
 
   return (
-    <section id="this-week" className="space-y-3">
+    <section id="this-week" className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold tracking-tight text-white">

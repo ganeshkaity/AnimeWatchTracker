@@ -259,7 +259,7 @@ function CachedImage({
               setIsLoaded(true);
             }
           }}
-          className={`w-full h-full object-cover transition-opacity duration-300 ${
+          className={`w-full h-full object-cover md:transition-opacity md:duration-300 ${
             isLoaded && !hasError ? 'opacity-100' : 'opacity-0'
           }`}
           {...props}

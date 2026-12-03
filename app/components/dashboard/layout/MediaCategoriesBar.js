@@ -116,7 +116,7 @@ function MediaCategoriesBar({
               key={cat.id}
               type="button"
               onClick={() => onSectionJump(cat.id)}
-              className={`group relative flex items-center justify-between p-1.5 sm:p-2 lg:p-3 rounded-lg lg:rounded-xl bg-gradient-to-br border backdrop-blur-md transition-all duration-300 hover:-translate-y-1 active:scale-[0.98] text-left cursor-pointer overflow-hidden min-w-[126px] sm:min-w-[152px] lg:min-w-0 flex-shrink-0 lg:flex-shrink ${cat.cardClass}`}
+              className={`group relative flex items-center justify-between p-1.5 sm:p-2 lg:p-3 rounded-lg lg:rounded-xl bg-gradient-to-br border md:backdrop-blur-md transition-all duration-300 md:hover:-translate-y-1 active:scale-[0.98] text-left cursor-pointer overflow-hidden min-w-[126px] sm:min-w-[152px] lg:min-w-0 flex-shrink-0 lg:flex-shrink ${cat.cardClass}`}
             >
               {/* Subtle top sheen on hover */}
               <div className="absolute inset-0 bg-gradient-to-tr from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
