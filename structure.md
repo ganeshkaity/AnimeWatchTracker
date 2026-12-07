@@ -10,6 +10,9 @@
 │   ├── animes
 │   │   └── page.js
 │   ├── api
+│   │   ├── ai
+│   │   │   └── ask
+│   │   │       └── route.js
 │   │   ├── anime
 │   │   │   ├── details
 │   │   │   │   └── route.js
@@ -72,6 +75,8 @@
 │   │   │       └── route.js
 │   │   ├── notifications
 │   │   │   ├── broadcast
+│   │   │   │   └── route.js
+│   │   │   ├── generate-caption
 │   │   │   │   └── route.js
 │   │   │   └── send
 │   │   │       └── route.js
@@ -213,6 +218,7 @@
 │   │   ├── AddWatchlistModal.js
 │   │   ├── AddWebseriesModal.js
 │   │   ├── AnimeCoverSearch.js
+│   │   ├── AskAiWidget.js
 │   │   ├── AssignEpisodesModal.js
 │   │   ├── AutoPushPrompt.js
 │   │   ├── CookieConsent.js
@@ -310,6 +316,7 @@
 │   ├── utils
 │   │   ├── achievements.js
 │   │   ├── ageRatingUtils.js
+│   │   ├── aiConversations.js
 │   │   ├── duplicateDetector.js
 │   │   ├── imageCache.js
 │   │   ├── indexedDBStore.js
