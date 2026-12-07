@@ -23,6 +23,7 @@ import EditWatchlistModal from '../components/EditWatchlistModal';
 import AddWatchlistModal from '../components/AddWatchlistModal';
 import TransferWatchlistModal from '../components/TransferWatchlistModal';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
+import AskAiWidget from '../components/AskAiWidget';
 import { cleanTitleForOmdb } from '../utils/omdbUtils';
 import { getEffectiveRating } from '../utils/ratingUtils';
 import { mapUsToIndianRating, normalizeIndianRating } from '../utils/ageRatingUtils';
@@ -1927,6 +1928,18 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
           </div>
         )}
       </AnimatePresence>
+
+      {item && (
+        <AskAiWidget
+          mediaId={watchlistId || item.id}
+          title={item.title || item.name}
+          type={item.contentType === 'movie' ? 'Movie' : item.contentType === 'anime' ? 'Anime' : item.contentType === 'tv' ? 'Web Series' : (item.contentType || 'Watchlist')}
+          releaseYear={item.year || (item.releaseDate ? item.releaseDate.split('-')[0] : '')}
+          genres={item.genres}
+          rating={item.rating}
+          overview={item.overview || item.synopsis || item.description}
+        />
+      )}
     </div>
   );
 }

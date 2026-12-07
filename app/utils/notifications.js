@@ -31,6 +31,7 @@ export const DEFAULT_PREFERENCES = {
   episodeReleases: true,
   systemUpdates: true,
   sound: true,
+  aiCaptions: true,
 };
 
 // In-memory active timer registry for scheduled local reminders
@@ -304,6 +305,74 @@ export function getActiveScheduledReminders() {
 }
 
 /**
+ * Requests a catchy, corny AI-generated notification title & caption via OpenRouter (/api/notifications/generate-caption).
+ */
+export async function generateAiNotificationCaption({
+  eventType = 'test_catchy',
+  mediaTitle = '',
+  mediaType = '',
+  count = 0,
+  episodeNumber = '',
+  genres = [],
+  rating = '',
+  overview = '',
+  fallbackTitle = 'GaneshSpace Alert',
+  fallbackBody = '',
+  timeoutMs = 10000,
+} = {}) {
+  if (typeof window === 'undefined') {
+    return { success: false, error: 'Client only' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch('/api/notifications/generate-caption', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        eventType,
+        mediaTitle,
+        mediaType,
+        count,
+        episodeNumber,
+        genres,
+        rating,
+        overview,
+        fallbackTitle,
+        fallbackBody,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      return {
+        success: false,
+        reason: data?.reason || 'API_ERROR',
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    }
+
+    return {
+      success: true,
+      title: data.title || fallbackTitle,
+      body: data.body || fallbackBody,
+      model: data.model || 'openrouter/auto',
+    };
+  } catch (err) {
+    return {
+      success: false,
+      reason: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR',
+      error: err?.name === 'AbortError' ? 'AI caption generation timed out.' : (err?.message || 'Network error'),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Triggers a contextual notification based on an application event.
  * Dispatches a local notification AND broadcasts to subscribed remote devices (Vercel PWA)
  * via the local server broadcaster, attaching a cinematic generated banner uploaded to ImgBB.
@@ -400,6 +469,26 @@ export async function triggerAppEventNotification(eventType, eventData = {}) {
   }
 
   if (!body) return;
+
+  // Use AI-generated catchy & corny caption if enabled in Notification Preferences (fallback silently to simple text)
+  if (prefs.aiCaptions !== false && !eventData.skipAiCaption && typeof window !== 'undefined') {
+    const aiCaption = await generateAiNotificationCaption({
+      eventType,
+      mediaTitle: eventData.title || '',
+      mediaType: eventData.mediaType || eventType.replace('_added', ''),
+      count: eventData.newEpisodesCount || eventData.count || 0,
+      episodeNumber: eventData.episodeNumber || '',
+      genres: eventData.genres || [],
+      rating: eventData.rating || '',
+      overview: eventData.overview || eventData.description || '',
+      fallbackTitle: title,
+      fallbackBody: body,
+    });
+    if (aiCaption.success && aiCaption.body) {
+      title = aiCaption.title || title;
+      body = aiCaption.body;
+    }
+  }
 
   // Generate cinematic banner (matching Image 1) and upload to ImgBB
   let bannerImage = eventData.image || null;

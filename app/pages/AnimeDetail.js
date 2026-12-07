@@ -20,6 +20,8 @@ import { toFanartBigPreview, toFanartFull } from '../lib/fanartUtils';
 import EditAnimeModal from '../components/EditAnimeModal';
 import AssignEpisodesModal from '../components/AssignEpisodesModal';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
+import AskAiWidget from '../components/AskAiWidget';
+import { buildMediaProgressContext } from '../utils/aiConversations';
 import { cleanTitleForOmdb } from '../utils/omdbUtils';
 import { getEffectiveRating } from '../utils/ratingUtils';
 import { mapUsToIndianRating, normalizeIndianRating } from '../utils/ageRatingUtils';
@@ -6371,6 +6373,26 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
           <CheckCircle2 size={16} className="text-neonCyan" />
           <span>{toastMessage}</span>
         </div>
+      )}
+
+      {anime && (
+        <AskAiWidget
+          mediaId={animeId}
+          title={anime.title}
+          type={anime.isYouTube ? 'Anime (YouTube)' : 'Anime'}
+          releaseYear={animeYear || anime.year}
+          genres={anime.genres}
+          rating={animeRating || anime.rating}
+          overview={storylineText}
+          extra={episodes?.length ? `${episodes.length} episodes` : ''}
+          watchProgress={buildMediaProgressContext({
+            items: episodes,
+            totalExpected: anime.totalEpisodes || anime.episodeCount || episodes?.length,
+            resumeItem: resumeEp,
+            nextItem: nextPlayableEp,
+            unitLabel: 'Episode',
+          })}
+        />
       )}
 
     </div>

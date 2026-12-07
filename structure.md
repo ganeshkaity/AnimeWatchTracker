@@ -1,7 +1,6 @@
 # Project Structure
 
 ```
-watchanime/
 ├── app
 │   ├── [slug]
 │   │   └── page.js
@@ -71,7 +70,16 @@ watchanime/
 │   │   │   │   └── route.js
 │   │   │   └── verify-file
 │   │   │       └── route.js
+│   │   ├── notifications
+│   │   │   ├── broadcast
+│   │   │   │   └── route.js
+│   │   │   └── send
+│   │   │       └── route.js
+│   │   ├── omdb
+│   │   │   └── route.js
 │   │   ├── play
+│   │   │   └── route.js
+│   │   ├── release-calendar
 │   │   │   └── route.js
 │   │   ├── scan
 │   │   │   └── route.js
@@ -93,6 +101,11 @@ watchanime/
 │   │   │   └── store.js
 │   │   ├── top-rated
 │   │   │   └── route.js
+│   │   ├── upcoming
+│   │   │   ├── animes
+│   │   │   │   └── route.js
+│   │   │   └── movies
+│   │   │       └── route.js
 │   │   ├── upload-imgbb
 │   │   │   └── route.js
 │   │   ├── video
@@ -109,20 +122,18 @@ watchanime/
 │   │   ├── watchlist
 │   │   │   ├── details
 │   │   │   │   └── route.js
+│   │   │   ├── recommendations
+│   │   │   │   └── route.js
 │   │   │   ├── search
 │   │   │   │   └── route.js
 │   │   │   └── seasons
 │   │   │       └── route.js
 │   │   └── youtube
-│   │       ├── close-stream
-│   │       │   └── route.js
 │   │       ├── duration
 │   │       │   └── route.js
 │   │       ├── playlist
 │   │       │   └── route.js
-│   │       ├── qualities
-│   │       │   └── route.js
-│   │       └── stream
+│   │       └── qualities
 │   │           └── route.js
 │   ├── audio-player
 │   │   └── [slug]
@@ -131,6 +142,52 @@ watchanime/
 │   │   └── [slug]
 │   │       └── page.js
 │   ├── components
+│   │   ├── dashboard
+│   │   │   ├── cards
+│   │   │   │   ├── ContinueWatchingCard.js
+│   │   │   │   ├── MediaCard.js
+│   │   │   │   └── TopRatedMasterpieceCard.js
+│   │   │   ├── data
+│   │   │   │   └── popularCategoriesData.js
+│   │   │   ├── layout
+│   │   │   │   ├── DashboardFooter.js
+│   │   │   │   ├── DashboardHero.js
+│   │   │   │   ├── DashboardMobileMenu.js
+│   │   │   │   ├── DashboardNavbar.js
+│   │   │   │   └── MediaCategoriesBar.js
+│   │   │   ├── modals
+│   │   │   │   ├── AddAnimeModal.js
+│   │   │   │   ├── AddAudioStoryModal.js
+│   │   │   │   ├── AddMangaModal.js
+│   │   │   │   ├── CustomAlertModal.js
+│   │   │   │   ├── EditAnimeModal.js
+│   │   │   │   ├── MediaCompleteConfirmModal.js
+│   │   │   │   ├── MobileMediaActionSheet.js
+│   │   │   │   └── SettingsModal.js
+│   │   │   ├── sections
+│   │   │   │   ├── AnimeSection.js
+│   │   │   │   ├── AudioStoriesSection.js
+│   │   │   │   ├── ContinueWatchingSection.js
+│   │   │   │   ├── EndlessGenreSections.js
+│   │   │   │   ├── MangaSection.js
+│   │   │   │   ├── MoviesSection.js
+│   │   │   │   ├── PopularGenresSection.js
+│   │   │   │   ├── PopularLanguagesSection.js
+│   │   │   │   ├── ThisWeekSection.js
+│   │   │   │   ├── TopRatedMasterpiecesSection.js
+│   │   │   │   ├── TopRatedMoviesSection.js
+│   │   │   │   ├── UpcomingAnimesSection.js
+│   │   │   │   ├── UpcomingMoviesSection.js
+│   │   │   │   ├── WatchlistSection.js
+│   │   │   │   └── WebseriesSection.js
+│   │   │   ├── skeletons
+│   │   │   │   ├── ContinueWatchingSkeleton.js
+│   │   │   │   ├── HeroSkeleton.js
+│   │   │   │   ├── MediaCardSkeleton.js
+│   │   │   │   ├── MediaRowSkeleton.js
+│   │   │   │   └── TopRatedSkeleton.js
+│   │   │   └── utils
+│   │   │       └── dashboardHelpers.js
 │   │   ├── PDFReader
 │   │   │   ├── AnnotationLayer.jsx
 │   │   │   ├── AnnotationToolbar.jsx
@@ -147,26 +204,51 @@ watchanime/
 │   │   │   └── ThumbnailSidebar.jsx
 │   │   ├── player
 │   │   │   ├── AudioStoryPlayer.js
-│   │   │   ├── MediaServerPlayer.js
-│   │   │   └── YtDlpPlayer.js
+│   │   │   └── MediaServerPlayer.js
+│   │   ├── vault
+│   │   │   ├── HiddenVaultView.js
+│   │   │   └── VaultManageModal.js
+│   │   ├── AchievementsModal.js
 │   │   ├── AddMovieModal.js
 │   │   ├── AddWatchlistModal.js
 │   │   ├── AddWebseriesModal.js
 │   │   ├── AnimeCoverSearch.js
 │   │   ├── AssignEpisodesModal.js
+│   │   ├── AutoPushPrompt.js
 │   │   ├── CookieConsent.js
+│   │   ├── DuplicateWarningBanner.js
 │   │   ├── EditAnimeModal.js
 │   │   ├── EditMovieModal.js
 │   │   ├── EditWatchlistModal.js
 │   │   ├── EditWebseriesModal.js
+│   │   ├── HelpShortcutsModal.js
 │   │   ├── MangaCoverSearch.js
 │   │   ├── MediaPreviewModal.js
+│   │   ├── MobileBottomNav.js
+│   │   ├── ModernTrackerLoader.js
+│   │   ├── MovieDetailSkeleton.js
+│   │   ├── NotificationBanner.js
+│   │   ├── NotificationSettings.js
+│   │   ├── OmdbRatingsBlock.js
+│   │   ├── OmdbRefetchSection.js
+│   │   ├── PwaRegistration.js
+│   │   ├── RatingSourceSelector.js
 │   │   └── TransferWatchlistModal.js
 │   ├── context
 │   │   ├── AuthContext.js
 │   │   └── OfflineContext.js
+│   ├── create-group
+│   │   └── page.js
+│   ├── genres
+│   │   └── page.js
+│   ├── group
+│   │   ├── [group_name_slug]
+│   │   │   └── page.js
+│   │   └── page.js
 │   ├── health
 │   │   └── route.js
+│   ├── languages
+│   │   └── page.js
 │   ├── lib
 │   │   ├── fanartUtils.js
 │   │   ├── mediaRegistry.js
@@ -190,25 +272,26 @@ watchanime/
 │   │   ├── [id]
 │   │   │   └── page.js
 │   │   └── page.js
+│   ├── notifications
+│   │   └── page.js
 │   ├── pages
 │   │   ├── AnimeDetail.js
 │   │   ├── AnimesLibrary.js
 │   │   ├── AudioStoryDetail.js
 │   │   ├── AudioStoryPlayerContainer.js
 │   │   ├── Dashboard.js
-│   │   ├── FirebaseSetup.js
-│   │   ├── Login.js
 │   │   ├── MangaDetail.js
 │   │   ├── MediaServerPlayerContainer.js
 │   │   ├── MovieDetail.js
 │   │   ├── MoviesLibrary.js
+│   │   ├── ReleaseCalendarPage.js
+│   │   ├── SchedulePage.js
 │   │   ├── Stream.js
 │   │   ├── WatchlistDetail.js
 │   │   ├── WatchlistLibrary.js
 │   │   ├── WebseriesDetail.js
 │   │   ├── WebseriesLibrary.js
-│   │   ├── YoutubePlayerContainer.js
-│   │   └── YtDlpPlayerContainer.js
+│   │   └── YoutubePlayerContainer.js
 │   ├── player
 │   │   └── [playerType]
 │   │       └── [slug]
@@ -216,13 +299,30 @@ watchanime/
 │   ├── reader
 │   │   └── [slug]
 │   │       └── page.js
+│   ├── release-calendar
+│   │   └── page.js
+│   ├── results
+│   │   └── page.js
+│   ├── schedule
+│   │   └── page.js
 │   ├── stream
 │   │   └── page.js
 │   ├── utils
+│   │   ├── achievements.js
+│   │   ├── ageRatingUtils.js
+│   │   ├── duplicateDetector.js
 │   │   ├── imageCache.js
 │   │   ├── indexedDBStore.js
 │   │   ├── localStore.js
+│   │   ├── mediaBannerGenerator.js
+│   │   ├── mediaIndexedDB.js
+│   │   ├── notifications.js
+│   │   ├── omdbUtils.js
 │   │   ├── parser.js
+│   │   ├── ratingUtils.js
+│   │   ├── scheduleStore.js
+│   │   ├── serverBroadcast.js
+│   │   ├── smartCollections.js
 │   │   └── syncEngine.js
 │   ├── watchlist
 │   │   ├── [slug]
@@ -243,11 +343,26 @@ watchanime/
 │   ├── not-found.js
 │   └── page.js
 ├── public
+│   ├── icons
+│   │   ├── icon-128x128.png
+│   │   ├── icon-144x144.png
+│   │   ├── icon-152x152.png
+│   │   ├── icon-192x192.png
+│   │   ├── icon-384x384.png
+│   │   ├── icon-512x512.png
+│   │   ├── icon-72x72.png
+│   │   ├── icon-96x96.png
+│   │   └── icon-maskable-512x512.png
+│   ├── firebase-messaging-sw.js
+│   ├── imdb.jpg
 │   ├── logo.png
-│   └── pdf.worker.min.js
+│   ├── manifest.json
+│   ├── meta_critic.png
+│   ├── pdf.worker.min.js
+│   ├── rotten_tomatoes.jpg
+│   └── sw.js
 ├── cookies.txt
 ├── firestore.db
-├── logo.png
 ├── main.js
 ├── next.config.mjs
 ├── package-lock.json

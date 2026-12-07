@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Film, Tv, Bookmark, CalendarDays } from 'lucide-react';
@@ -17,10 +17,34 @@ const NAV_ITEMS = [
 export default function MobileBottomNav() {
   const pathname = usePathname() || '/';
   const { loading } = useAuth();
+  const [aiModalOpen, setAiModalOpen] = useState(false);
 
-  // Hide during initial auth/boot loading or on immersive full-screen player/reader routes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncState = () => {
+      const attrOpen = document.documentElement?.getAttribute('data-ai-open') === 'true';
+      const urlOpen = new URLSearchParams(window.location.search).get('ai_open') === 'true';
+      setAiModalOpen(attrOpen || urlOpen);
+    };
+
+    syncState();
+
+    const handleAiEvent = (e) => {
+      setAiModalOpen(Boolean(e?.detail?.open));
+    };
+
+    window.addEventListener('watchanime_ai_modal_change', handleAiEvent);
+    window.addEventListener('popstate', syncState);
+    return () => {
+      window.removeEventListener('watchanime_ai_modal_change', handleAiEvent);
+      window.removeEventListener('popstate', syncState);
+    };
+  }, []);
+
+  // Hide during initial auth/boot loading, Ask AI modal open, or immersive full-screen player/reader routes
   if (
     loading ||
+    aiModalOpen ||
     pathname.startsWith('/player') ||
     pathname.startsWith('/reader') ||
     pathname.startsWith('/audio-player')

@@ -19,6 +19,7 @@ import {
   Volume2,
   VolumeX,
   Radio,
+  Sparkles,
 } from 'lucide-react';
 import {
   getNotificationPermission,
@@ -36,6 +37,7 @@ import {
   getCurrentDeviceToken,
   getVapidPublicKey,
   setCustomVapidKey,
+  generateAiNotificationCaption,
 } from '../utils/notifications';
 import { broadcastToDevices, fetchSubscribedDevices } from '../utils/serverBroadcast';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +55,8 @@ export default function NotificationSettings({ isCompact = false }) {
   // Status & loading indicators
   const [loading, setLoading] = useState(false);
   const [loadingBroadcast, setLoadingBroadcast] = useState(false);
+  const [loadingCatchyLocal, setLoadingCatchyLocal] = useState(false);
+  const [loadingCatchyPush, setLoadingCatchyPush] = useState(false);
   const [remoteSubscribersCount, setRemoteSubscribersCount] = useState(null);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const [copiedToken, setCopiedToken] = useState(false);
@@ -89,11 +93,14 @@ export default function NotificationSettings({ isCompact = false }) {
     }
   }, []);
 
+  const feedbackTimeoutRef = React.useRef(null);
+
   const showFeedback = (type, text) => {
+    if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
     setStatusMessage({ type, text });
-    setTimeout(() => {
+    feedbackTimeoutRef.current = setTimeout(() => {
       setStatusMessage({ type: '', text: '' });
-    }, 4500);
+    }, 6500);
   };
 
   // ─── Enable / Request Permission ───────────────────────────────────────────
@@ -166,6 +173,100 @@ export default function NotificationSettings({ isCompact = false }) {
       showFeedback('success', `Local notification delivered via ${res.method}.`);
     } else {
       showFeedback('error', 'Could not show local notification. Check browser settings.');
+    }
+  };
+
+  // ─── Test AI Catchy & Corny Local Notification ────────────────────────────
+  const handleTestCatchyLocal = async () => {
+    setLoadingCatchyLocal(true);
+    try {
+      if (permission !== 'granted') {
+        const perm = await requestNotificationPermission();
+        setPermission(perm);
+        if (perm !== 'granted') {
+          showFeedback('error', 'Notification permission is required to test catchy notifications.');
+          return;
+        }
+      }
+
+      const customHint = testTitle && testTitle.trim() && testTitle !== 'GaneshSpace Test' ? testTitle.trim() : '';
+      const aiRes = await generateAiNotificationCaption({
+        eventType: 'test_catchy',
+        mediaTitle: customHint,
+        fallbackTitle: 'GaneshSpace Alert',
+        fallbackBody: 'New binge alert waiting for you!',
+      });
+
+      if (!aiRes.success) {
+        showFeedback('error', `OpenRouter error: ${aiRes.error || 'Failed to generate catchy caption.'}`);
+        return;
+      }
+
+      setTestTitle(aiRes.title);
+      setTestMessage(aiRes.body);
+
+      const res = await showLocalNotification({
+        title: aiRes.title,
+        body: aiRes.body,
+        url: '/',
+        tag: `test-catchy-${Date.now()}`,
+      });
+
+      if (res) {
+        showFeedback('success', `Catchy AI alert sent (${aiRes.model}): "${aiRes.body}"`);
+      } else {
+        showFeedback('error', `Generated "${aiRes.body}", but browser blocked display.`);
+      }
+    } catch (err) {
+      showFeedback('error', `Catchy test failed: ${err.message}`);
+    } finally {
+      setLoadingCatchyLocal(false);
+    }
+  };
+
+  // ─── Test AI Catchy & Corny Remote Broadcast ──────────────────────────────
+  const handleTestCatchyBroadcast = async () => {
+    setLoadingCatchyPush(true);
+    try {
+      const customHint = testTitle && testTitle.trim() && testTitle !== 'GaneshSpace Test' ? testTitle.trim() : '';
+      const aiRes = await generateAiNotificationCaption({
+        eventType: 'test_catchy',
+        mediaTitle: customHint,
+        fallbackTitle: 'GaneshSpace Alert',
+        fallbackBody: 'Your screen is calling. Grab snacks!',
+      });
+
+      if (!aiRes.success) {
+        showFeedback('error', `OpenRouter error: ${aiRes.error || 'Failed to generate catchy caption.'}`);
+        return;
+      }
+
+      setTestTitle(aiRes.title);
+      setTestMessage(aiRes.body);
+
+      const res = await broadcastToDevices({
+        title: aiRes.title,
+        message: aiRes.body,
+        url: '/',
+        image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1280&q=80',
+      });
+
+      if (res.success) {
+        if (res.deliveredCount > 0) {
+          showFeedback('success', `Catchy AI push sent to ${res.deliveredCount} device(s): "${aiRes.body}"`);
+        } else {
+          showFeedback('info', `Generated "${aiRes.body}". ${res.message || 'No active remote devices subscribed yet.'}`);
+        }
+        if (typeof res.totalSubscribers === 'number') {
+          setRemoteSubscribersCount(res.totalSubscribers);
+        }
+      } else {
+        showFeedback('error', `Generated "${aiRes.body}", but push failed: ${res.message || res.error || 'Broadcast failed'}`);
+      }
+    } catch (err) {
+      showFeedback('error', `Catchy broadcast error: ${err.message}`);
+    } finally {
+      setLoadingCatchyPush(false);
     }
   };
 
@@ -454,6 +555,26 @@ export default function NotificationSettings({ isCompact = false }) {
               className="accent-[#a855f7] h-4 w-4 rounded cursor-pointer"
             />
           </label>
+
+          <label className="flex items-center justify-between cursor-pointer py-1.5 border-t border-white/5">
+            <div className="flex items-center gap-1.5 pr-3">
+              <Sparkles size={13} className={prefs.aiCaptions !== false ? 'text-pink-400 shrink-0' : 'text-gray-500 shrink-0'} />
+              <div>
+                <span className="text-white block font-medium">AI Catchy &amp; Corny Captions</span>
+                <span className="text-[10px] text-gray-400">
+                  {prefs.aiCaptions !== false
+                    ? 'Using OpenRouter AI for catchy, playful & corny notification captions'
+                    : 'Using normal simple plain text captions'}
+                </span>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.aiCaptions !== false}
+              onChange={() => handlePrefToggle('aiCaptions')}
+              className="accent-pink-500 h-4 w-4 rounded cursor-pointer shrink-0"
+            />
+          </label>
         </div>
       </div>
 
@@ -510,6 +631,43 @@ export default function NotificationSettings({ isCompact = false }) {
             <Send size={13} />
             <span>Test Remote Push</span>
           </button>
+        </div>
+
+        {/* AI Catchy & Corny Notification Test Controls */}
+        <div className="p-3 rounded-2xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-amber-500/10 border border-pink-500/25 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-pink-300 text-xs flex items-center gap-1.5">
+              <Sparkles size={13} className="text-pink-400" />
+              Test AI Catchy &amp; Corny Notification
+            </span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-200 border border-pink-500/30">
+              OpenRouter
+            </span>
+          </div>
+          <p className="text-[10px] text-gray-300 leading-relaxed">
+            Generates a fresh catchy &amp; corny line with OpenRouter (auto-fills Test Title &amp; Message above) and sends a real test alert so you can verify everything works.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleTestCatchyLocal}
+              disabled={loadingCatchyLocal}
+              className="flex-1 min-w-[150px] py-2 px-3 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 hover:brightness-110 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50"
+            >
+              {loadingCatchyLocal ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              <span>{loadingCatchyLocal ? 'Generating...' : 'Send Catchy Local Alert'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTestCatchyBroadcast}
+              disabled={loadingCatchyPush}
+              className="flex-1 min-w-[150px] py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500/80 to-pink-600/80 hover:brightness-110 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50"
+            >
+              {loadingCatchyPush ? <RefreshCw size={13} className="animate-spin" /> : <Send size={13} />}
+              <span>{loadingCatchyPush ? 'Sending...' : 'Send Catchy Push (All)'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Local PC Server → Vercel Deployed PWA Broadcast */}

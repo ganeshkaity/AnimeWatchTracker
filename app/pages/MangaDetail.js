@@ -22,6 +22,8 @@ import{
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import MangaCoverSearch from '../components/MangaCoverSearch';
+import AskAiWidget from '../components/AskAiWidget';
+import { buildMediaProgressContext } from '../utils/aiConversations';
 import { getSubfolder } from '../utils/parser';
 import { toFanartPreview, toFanartBigPreview, toFanartFull } from '../lib/fanartUtils';
 
@@ -4232,6 +4234,24 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
           </div>
         )}
       </AnimatePresence>
+
+      {manga && (
+        <AskAiWidget
+          mediaId={mangaId || manga.id}
+          title={manga.title}
+          type="Manga"
+          releaseYear={manga.year}
+          genres={manga.genres}
+          rating={manga.rating}
+          overview={manga.overview || manga.synopsis || manga.description}
+          extra={chapters?.length ? `${chapters.length} chapters` : ''}
+          watchProgress={buildMediaProgressContext({
+            items: chapters,
+            totalExpected: manga.totalChapters || manga.chapterCount || chapters?.length,
+            unitLabel: 'Chapter',
+          })}
+        />
+      )}
     </div>
   );
 }

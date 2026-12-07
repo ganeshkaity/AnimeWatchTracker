@@ -22,6 +22,7 @@ import MediaCard from '../components/dashboard/cards/MediaCard';
 import EditMovieModal from '../components/EditMovieModal';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
 import MovieDetailSkeleton from '../components/MovieDetailSkeleton';
+import AskAiWidget from '../components/AskAiWidget';
 import { cleanTitleForOmdb } from '../utils/omdbUtils';
 import { toFanartBigPreview } from '../lib/fanartUtils';
 import { getEffectiveRating } from '../utils/ratingUtils';
@@ -2294,6 +2295,19 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {movie && (
+        <AskAiWidget
+          mediaId={movieId || movie.id}
+          title={movie.title}
+          type="Movie"
+          releaseYear={movie.year || (movie.releaseDate ? movie.releaseDate.split('-')[0] : '')}
+          genres={movie.genres}
+          rating={movie.rating}
+          overview={movie.overview || movie.description}
+          extra={movie.runtime ? `${movie.runtime} min` : ''}
+        />
+      )}
     </div>
   );
 }

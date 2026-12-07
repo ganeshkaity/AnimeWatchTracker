@@ -27,6 +27,8 @@ import { toFanartBigPreview, toFanartFull } from '../lib/fanartUtils';
 import EditWebseriesModal from '../components/EditWebseriesModal';
 import AssignEpisodesModal from '../components/AssignEpisodesModal';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
+import AskAiWidget from '../components/AskAiWidget';
+import { buildMediaProgressContext } from '../utils/aiConversations';
 import { cleanTitleForOmdb } from '../utils/omdbUtils';
 import { getEffectiveRating } from '../utils/ratingUtils';
 import { mapUsToIndianRating, normalizeIndianRating } from '../utils/ageRatingUtils';
@@ -3757,6 +3759,26 @@ export default function WebseriesDetail({ seriesId, onBack }) {
           </div>
         )}
       </AnimatePresence>
+
+      {series && (
+        <AskAiWidget
+          mediaId={seriesId || series.id}
+          title={series.title}
+          type="Web Series"
+          releaseYear={series.year || (series.releaseDate ? series.releaseDate.split('-')[0] : '')}
+          genres={series.genres}
+          rating={series.rating}
+          overview={series.overview || series.description}
+          extra={episodes?.length ? `${episodes.length} episodes` : ''}
+          watchProgress={buildMediaProgressContext({
+            items: episodes,
+            totalExpected: series.totalEpisodes || series.episodeCount || episodes?.length,
+            resumeItem: resumeEp,
+            nextItem: nextPlayableEp,
+            unitLabel: 'Episode',
+          })}
+        />
+      )}
     </div>
   );
 }

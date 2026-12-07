@@ -19,6 +19,8 @@ import {
   addToDirtyQueue, getUserId
 } from '../utils/localStore';
 import MangaCoverSearch from '../components/MangaCoverSearch';
+import AskAiWidget from '../components/AskAiWidget';
+import { buildMediaProgressContext } from '../utils/aiConversations';
 
 const FLAG_TYPES = [
   { name: 'Favorite', color: 'bg-rose-500/20 text-rose-400 border-rose-500/30', icon: Heart },
@@ -1412,6 +1414,24 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
           />
         )}
       </AnimatePresence>
+
+      {story && (
+        <AskAiWidget
+          mediaId={storyId || story.id}
+          title={story.title}
+          type="Audio Story"
+          releaseYear={story.year}
+          genres={story.genres}
+          rating={story.rating}
+          overview={story.synopsis || story.overview || story.description}
+          extra={tracks?.length ? `${tracks.length} tracks` : ''}
+          watchProgress={buildMediaProgressContext({
+            items: tracks,
+            totalExpected: story.totalTracks || story.trackCount || tracks?.length,
+            unitLabel: 'Track',
+          })}
+        />
+      )}
     </div>
   );
 }
