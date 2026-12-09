@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, X, Bookmark, Tv, Film, Headphones,
   BookOpen, Sparkles, Play, StickyNote,
   Compass, Settings, Plus, WifiOff, Wifi, RefreshCw,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Disc3
 } from 'lucide-react';
 import { GENRES_LIST } from '../utils/dashboardHelpers';
 import { getLocalMovieGroups } from '../../../utils/localStore';
@@ -247,6 +247,14 @@ export default function DashboardMobileMenu({
                   >
                     <BookOpen size={15} className="text-pink-400" /> Manga / Webtoons
                   </button>
+                  <Link
+                    href="/musics"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="hover:text-sky-400 p-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 flex items-center justify-between transition"
+                  >
+                    <span className="flex items-center gap-2 text-sky-300 font-bold"><Disc3 size={15} className="text-sky-400" /> GaneshSpace Music</span>
+                    <span className="text-[10px] bg-sky-500 text-black px-2 py-0.5 rounded-full font-black">Stream</span>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); handleSectionJump('audios'); }}

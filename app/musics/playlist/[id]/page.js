@@ -1,0 +1,616 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  MoreVertical,
+  Play,
+  Pause,
+  Shuffle,
+  PlusCircle,
+  ArrowDownCircle,
+  Share2,
+  Globe,
+  ListMusic,
+  Heart,
+  Download,
+  Disc3,
+  AlertCircle,
+  Check,
+  FileAudio,
+  Search,
+  X,
+} from 'lucide-react';
+import { useMusicPlayer } from '../../../context/MusicPlayerContext';
+import { useDominantColor } from '../../../hooks/music/useDominantColor';
+import { MusicDetailSkeleton } from '../../../components/music/sections/MusicSkeletons';
+import BatchDownloadModal from '../../../components/music/playlist/BatchDownloadModal';
+
+function formatPlaylistDuration(tracks = []) {
+  const totalSec = tracks.reduce((acc, t) => acc + (Number(t?.durationSec) || 0), 0);
+  if (totalSec <= 0) return '';
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (hrs > 0) return `${hrs}h ${mins}min`;
+  return `${Math.max(1, mins)}min`;
+}
+
+export default function ProviderPlaylistPage() {
+  const params = useParams();
+  const router = useRouter();
+  const id = decodeURIComponent(params?.id || '');
+  const {
+    settings,
+    currentTrack,
+    isPlaying,
+    shuffle,
+    toggleShuffle,
+    playSong,
+    togglePlayPause,
+    playAlbumOrPlaylist,
+    openPlaylistPicker,
+    favoriteIds,
+    toggleFavorite,
+    recordRecentPlaylist,
+  } = useMusicPlayer();
+
+  const [playlist, setPlaylist] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [activeTrackMenu, setActiveTrackMenu] = useState(null);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [playlistQuery, setPlaylistQuery] = useState('');
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+    fetch(`/api/music/playlist/${encodeURIComponent(id)}?artworkSource=${settings.artworkSource || 'jiosaavn'}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!active) return;
+        if (!d.success || !d.playlist) {
+          setError(d.error || 'Playlist not found.');
+        } else {
+          setPlaylist(d.playlist);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Unable to load playlist.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, settings.artworkSource]);
+
+  const tracks = playlist?.tracks || [];
+  const filteredTracks = useMemo(() => {
+    const q = playlistQuery.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter(
+      (t) =>
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.primaryArtistsText || '').toLowerCase().includes(q) ||
+        (t.albumName || '').toLowerCase().includes(q)
+    );
+  }, [tracks, playlistQuery]);
+  const palette = useDominantColor(playlist?.image || tracks[0]?.image || '');
+  const totalDurText = useMemo(() => formatPlaylistDuration(tracks), [tracks]);
+  const isPlayingThisPlaylist = useMemo(
+    () => Boolean(currentTrack && tracks.some((t) => t.id === currentTrack.id)),
+    [currentTrack, tracks]
+  );
+
+  // Record into Recent Playlists when opened
+  useEffect(() => {
+    if (playlist?.id) {
+      recordRecentPlaylist({
+        id: playlist.id,
+        title: playlist.title,
+        subtitle: playlist.subtitle,
+        image: playlist.image || tracks[0]?.image || '',
+        songCount: tracks.length || playlist.songCount || 0,
+        isUserPlaylist: false,
+        provider: playlist.provider || 'jiosaavn',
+      });
+    }
+  }, [playlist?.id]);
+
+  const handleSharePlaylist = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: playlist?.title || 'GaneshSpace Playlist',
+          url: window.location.href,
+        });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 1800);
+      }
+    } catch {}
+  };
+
+  const handleDownloadTrack = async (track) => {
+    if (!track) return;
+    setActiveTrackMenu(null);
+    let streamUrl = track.streamUrl || track.itunesPreviewUrl || '';
+    if (!streamUrl) {
+      const r = await fetch(`/api/music/song/${encodeURIComponent(track.id)}`).then((x) => x.json()).catch(() => null);
+      streamUrl = r?.song?.streamUrl || r?.song?.itunesPreviewUrl || '';
+    }
+    if (!streamUrl) return;
+    try {
+      const res = await fetch('/api/music/song-download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          streamUrl,
+          title: track.title,
+          album: track.albumName || playlist?.title || '',
+          releaseDate: track.releaseDate || track.year || '',
+          artists: track.primaryArtistsText || '',
+          imageUrl: track.image || '',
+        }),
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '_');
+      const fileName = `${clean(track.title)}_${clean(track.albumName || track.releaseDate || 'Single')}_${clean(
+        track.primaryArtistsText || 'Artist'
+      )}_GaneshSpace.m4a`;
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(dlUrl);
+    } catch {}
+  };
+
+  const handleExportM3u = () => {
+    if (tracks.length === 0) return;
+    const lines = ['#EXTM3U'];
+    tracks.forEach((t) => {
+      lines.push(`#EXTINF:${Math.round(t.durationSec || 0)},${t.primaryArtistsText} - ${t.title}`);
+      lines.push(t.streamUrl || t.permaUrl || '');
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'audio/x-mpegurl' });
+    const dlUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    const cleanTitle = (playlist?.title || 'Playlist').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+    a.download = `${cleanTitle}_GaneshSpace.m3u`;
+    a.click();
+    URL.revokeObjectURL(dlUrl);
+  };
+
+  const creatorName = playlist?.subtitle || 'GaneshSpace Music';
+  const creatorInitial = creatorName.charAt(0).toUpperCase() || 'G';
+
+  return (
+    <div
+      className="min-h-screen md:h-screen md:overflow-hidden text-white pb-32 md:pb-16 overflow-x-hidden transition-colors duration-700 flex flex-col"
+      style={{
+        background: `linear-gradient(180deg, ${palette.topColor} 0%, ${palette.midColor} 38%, #0c0d10 72%, #0a0b0e 100%)`,
+      }}
+    >
+      <BatchDownloadModal
+        isOpen={batchModalOpen}
+        onClose={() => setBatchModalOpen(false)}
+        tracks={tracks}
+        playlistTitle={playlist?.title || 'Playlist'}
+      />
+
+      {loading ? (
+        <MusicDetailSkeleton />
+      ) : error || !playlist ? (
+        <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+          <AlertCircle size={40} className="text-rose-400 mx-auto" />
+          <h1 className="text-xl font-black">{error || 'Playlist unavailable'}</h1>
+          <Link href="/musics" className="inline-block px-5 py-2.5 rounded-lg bg-[#1ed760] text-black font-bold text-xs">
+            Back to Music Home
+          </Link>
+        </div>
+      ) : (
+        <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6 flex-1 md:min-h-0 flex flex-col gap-5">
+          {/* Top Navigation Bar (Back + Search + 3-Dot Options) */}
+          <div className="flex items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? router.back() : router.push('/musics'))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-md border border-white/10 text-xs font-bold text-white transition cursor-pointer shrink-0"
+              title="Back"
+            >
+              <ArrowLeft size={15} />
+              <span>Back</span>
+            </button>
+
+            <div className="flex items-center gap-2 relative z-20">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen((s) => !s);
+                  if (searchOpen) setPlaylistQuery('');
+                }}
+                className={`w-9 h-9 rounded-lg backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+                  searchOpen
+                    ? 'bg-[#1ed760] text-black border-[#1ed760]'
+                    : 'bg-black/35 hover:bg-black/55 border-white/10 text-white'
+                }`}
+                title="Search in playlist"
+              >
+                {searchOpen ? <X size={17} /> : <Search size={17} />}
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setHeaderMenuOpen((o) => !o)}
+                  className="w-9 h-9 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-md border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
+                  title="Playlist Options"
+                >
+                  <MoreVertical size={18} />
+                </button>
+
+              {headerMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setHeaderMenuOpen(false)} />
+                  <div className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-[#181818] border border-white/15 shadow-2xl p-1.5 z-40 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setBatchModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-bold text-[#1ed760] text-left cursor-pointer"
+                    >
+                      <Download size={14} />
+                      <span>Download Songs</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        openPlaylistPicker(tracks);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-white text-left cursor-pointer"
+                    >
+                      <PlusCircle size={14} className="text-sky-400" />
+                      <span>Save to My Playlists</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        handleExportM3u();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-white text-left cursor-pointer"
+                    >
+                      <ArrowDownCircle size={14} className="text-gray-300" />
+                      <span>Export Playlist (.m3u)</span>
+                    </button>
+                    <Link
+                      href="/musics"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-gray-300"
+                    >
+                      <Disc3 size={14} />
+                      <span>Music Home</span>
+                    </Link>
+                  </div>
+                </>
+              )}
+              </div>
+            </div>
+          </div>
+
+          {searchOpen && (
+            <div className="relative shrink-0">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={playlistQuery}
+                onChange={(e) => setPlaylistQuery(e.target.value)}
+                placeholder="Find in playlist by song or artist..."
+                className="w-full pl-10 pr-9 py-2.5 rounded-lg bg-black/45 border border-white/15 text-xs sm:text-sm text-white placeholder-neutral-400 focus:outline-none focus:border-[#1ed760]"
+              />
+              {playlistQuery && (
+                <button
+                  type="button"
+                  onClick={() => setPlaylistQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* DESKTOP: Left Column Fixed | Right Song List Scrolls Independently */}
+          <div className="flex-1 md:min-h-0 flex flex-col md:grid md:grid-cols-12 md:gap-10 gap-6">
+            {/* FIXED LEFT COLUMN ON DESKTOP */}
+            <div className="md:col-span-5 flex flex-col justify-start space-y-5 shrink-0">
+              <div className="flex justify-center md:justify-start">
+                <div className="w-56 h-56 sm:w-64 sm:h-64 md:w-full md:max-w-[330px] aspect-square rounded-xl overflow-hidden shadow-[0_24px_65px_rgba(0,0,0,0.7)] bg-black/40 border border-white/10">
+                  {playlist.image ? (
+                    <img src={playlist.image} alt={playlist.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <ListMusic size={60} className="text-white/40" />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
+                  {playlist.title}
+                </h1>
+
+                <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                  <span className="w-5 h-5 rounded-full bg-rose-400 text-black font-black text-[10px] flex items-center justify-center shrink-0">
+                    {creatorInitial}
+                  </span>
+                  <span className="truncate">{creatorName}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-xs text-white/75 font-medium">
+                  <Globe size={13} className="text-white/70 shrink-0" />
+                  <span>
+                    {tracks.length || playlist.songCount || 0} songs
+                    {totalDurText ? ` • ${totalDurText}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Row: Mini-Card + Save + Download Options + Share (Left) | Shuffle + Green Play Circle (Right) */}
+              <div className="flex items-center justify-between gap-3 py-1">
+                <div className="flex items-center gap-4">
+                  {tracks[0]?.image && (
+                    <div className="w-8 h-10 rounded-md overflow-hidden border border-white/30 shadow bg-black/40 shrink-0">
+                      <img src={tracks[0].image} alt="" className="w-full h-full object-cover" />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={tracks.length === 0}
+                    onClick={() => openPlaylistPicker(tracks)}
+                    className="text-white/80 hover:text-white transition cursor-pointer disabled:opacity-40"
+                    title="Save Tracks to My Playlist"
+                  >
+                    <PlusCircle size={24} strokeWidth={1.9} />
+                  </button>
+
+                  {/* Download Trigger beside Add-to-Playlist with 2 options (Export Playlist / Download Songs) */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={tracks.length === 0}
+                      onClick={() => setDownloadMenuOpen((o) => !o)}
+                      className="text-white/80 hover:text-[#1ed760] transition cursor-pointer disabled:opacity-40 flex items-center"
+                      title="Download Options"
+                    >
+                      <ArrowDownCircle size={24} strokeWidth={1.9} />
+                    </button>
+
+                    {downloadMenuOpen && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setDownloadMenuOpen(false)} />
+                        <div className="absolute left-0 bottom-full mb-2 w-52 rounded-xl bg-[#181818] border border-white/15 shadow-2xl p-1.5 z-40 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDownloadMenuOpen(false);
+                              handleExportM3u();
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-white text-left cursor-pointer"
+                          >
+                            <FileAudio size={14} className="text-sky-400" />
+                            <span>Export Playlist (.m3u)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDownloadMenuOpen(false);
+                              setBatchModalOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-bold text-[#1ed760] text-left cursor-pointer"
+                          >
+                            <Download size={14} />
+                            <span>Download Songs</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSharePlaylist}
+                    className="relative text-white/80 hover:text-white transition cursor-pointer"
+                    title="Share Playlist"
+                  >
+                    {copiedShare ? <Check size={22} className="text-[#1ed760]" /> : <Share2 size={22} strokeWidth={1.9} />}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={toggleShuffle}
+                    className={`relative p-1.5 transition cursor-pointer ${
+                      shuffle ? 'text-[#1ed760]' : 'text-white/75 hover:text-white'
+                    }`}
+                    title="Toggle Shuffle"
+                  >
+                    <Shuffle size={22} />
+                    {shuffle && (
+                      <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#1ed760]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={tracks.length === 0}
+                    onClick={() =>
+                      isPlayingThisPlaylist
+                        ? togglePlayPause()
+                        : playAlbumOrPlaylist(tracks, {
+                            playlistMeta: {
+                              id: playlist.id,
+                              title: playlist.title,
+                              subtitle: playlist.subtitle,
+                              image: playlist.image,
+                              songCount: tracks.length,
+                            },
+                          })
+                    }
+                    className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#1ed760] hover:brightness-105 text-black flex items-center justify-center shadow-[0_10px_28px_rgba(30,215,96,0.35)] transition active:scale-95 cursor-pointer disabled:opacity-40 p-3.5"
+                    title={isPlayingThisPlaylist && isPlaying ? 'Pause' : 'Play Playlist'}
+                  >
+                    {isPlayingThisPlaylist && isPlaying ? (
+                      <Pause size={22} fill="currentColor" />
+                    ) : (
+                      <Play size={22} fill="currentColor" className="ml-0.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* SCROLLABLE RIGHT COLUMN (Song List Only Scrolls on Desktop) */}
+            <section className="md:col-span-7 md:h-full md:overflow-y-auto no-scrollbar md:bg-black/25 md:rounded-xl md:border md:border-white/10 md:p-4 space-y-1 pb-8">
+              {filteredTracks.length === 0 ? (
+                <p className="text-xs text-gray-400 py-8 text-center">
+                  {playlistQuery ? `No songs matching "${playlistQuery}".` : 'No tracks found in this playlist.'}
+                </p>
+              ) : (
+                filteredTracks.map((track, idx) => {
+                  const isCurrent = currentTrack?.id === track.id;
+                  const isFav = favoriteIds.has(track.id);
+                  const menuOpen = activeTrackMenu === `${track.id}-${idx}`;
+
+                  return (
+                    <div
+                      key={`${track.id}-${idx}`}
+                      className="group relative flex items-center justify-between gap-3 py-2 px-2 rounded-lg hover:bg-white/[0.06] transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          recordRecentPlaylist({
+                            id: playlist.id,
+                            title: playlist.title,
+                            subtitle: playlist.subtitle,
+                            image: playlist.image,
+                            songCount: tracks.length,
+                          });
+                          if (isCurrent) togglePlayPause();
+                          else playSong(track, tracks);
+                        }}
+                        className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <div className="w-12 h-12 rounded-md overflow-hidden bg-black/40 shrink-0">
+                          {track.image ? (
+                            <img src={track.image} alt={track.title} loading="lazy" className="w-full h-full object-cover" />
+                          ) : (
+                            <Disc3 size={20} className="m-auto mt-3.5 text-white/40" />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-sm sm:text-base font-bold truncate ${
+                              isCurrent ? 'text-[#1ed760]' : 'text-white'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                          <p className="text-xs text-white/65 truncate mt-0.5">
+                            {track.primaryArtistsText}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTrackMenu(menuOpen ? null : `${track.id}-${idx}`)}
+                          className="p-2 rounded-lg text-white/60 hover:text-white cursor-pointer"
+                          title="Track Options"
+                        >
+                          <MoreVertical size={18} />
+                        </button>
+
+                        {menuOpen && (
+                          <>
+                            <div className="fixed inset-0 z-30" onClick={() => setActiveTrackMenu(null)} />
+                            <div className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-[#181818] border border-white/15 shadow-2xl p-1.5 z-40 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  toggleFavorite(track);
+                                  setActiveTrackMenu(null);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-white text-left cursor-pointer"
+                              >
+                                <Heart size={14} className={isFav ? 'text-rose-500' : 'text-gray-300'} fill={isFav ? 'currentColor' : 'none'} />
+                                <span>{isFav ? 'Remove Favorite' : 'Add to Favorites'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openPlaylistPicker(track);
+                                  setActiveTrackMenu(null);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-white text-left cursor-pointer"
+                              >
+                                <PlusCircle size={14} className="text-[#1ed760]" />
+                                <span>Add to Playlist</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadTrack(track)}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-[#1ed760] text-left cursor-pointer"
+                              >
+                                <Download size={14} />
+                                <span>Download Song</span>
+                              </button>
+                              <Link
+                                href={`/musics/song/${encodeURIComponent(track.id)}`}
+                                onClick={() => setActiveTrackMenu(null)}
+                                className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold text-gray-300"
+                              >
+                                <Disc3 size={14} />
+                                <span>Song Details</span>
+                              </Link>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}

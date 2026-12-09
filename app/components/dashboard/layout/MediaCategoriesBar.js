@@ -1,7 +1,8 @@
 "use client";
 
 import React, { memo } from 'react';
-import { Compass, Tv, Film, BookOpen, Headphones, Bookmark, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { Compass, Tv, Film, BookOpen, Headphones, Bookmark, ChevronDown, Disc3 } from 'lucide-react';
 
 function MediaCategoriesBar({
   animesCount = 0,
@@ -107,8 +108,8 @@ function MediaCategoriesBar({
         </span>
       </div>
 
-      {/* Horizontal scrollable row on mobile/tablet, 6-column grid on desktop */}
-      <div className="flex lg:grid lg:grid-cols-6 gap-1.5 sm:gap-2 lg:gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar smooth-scroll-gpu py-1 -mx-1 px-1 lg:mx-0 lg:px-0">
+      {/* Horizontal scrollable row on mobile/tablet, 7-column grid on desktop */}
+      <div className="flex lg:grid lg:grid-cols-7 gap-1.5 sm:gap-2 lg:gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar smooth-scroll-gpu py-1 -mx-1 px-1 lg:mx-0 lg:px-0">
         {categories.map((cat) => {
           const Icon = cat.icon;
           return (
@@ -143,6 +144,27 @@ function MediaCategoriesBar({
             </button>
           );
         })}
+
+        {/* Dedicated Route Card: GaneshSpace Music Ecosystem */}
+        <Link
+          href="/musics"
+          className="group relative flex items-center justify-between p-1.5 sm:p-2 lg:p-3 rounded-lg lg:rounded-xl bg-gradient-to-br from-sky-500/20 to-blue-950/70 border border-sky-400/45 shadow-[0_8px_24px_rgba(56,189,248,0.18)] hover:from-sky-500/35 hover:to-blue-900/80 hover:border-sky-300/75 hover:shadow-[0_12px_32px_rgba(56,189,248,0.38)] md:backdrop-blur-md transition-all duration-300 md:hover:-translate-y-1 active:scale-[0.98] text-left cursor-pointer overflow-hidden min-w-[126px] sm:min-w-[152px] lg:min-w-0 flex-shrink-0 lg:flex-shrink"
+        >
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 min-w-0 flex-1 relative z-10">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 rounded-md lg:rounded-lg flex items-center justify-center shadow-md group-hover:scale-110 transition-transform duration-300 flex-shrink-0 bg-gradient-to-tr from-sky-500 to-blue-600 text-black font-extrabold shadow-sky-500/35">
+              <Disc3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-[18px] lg:h-[18px]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] sm:text-xs lg:text-sm font-extrabold tracking-wide block leading-tight text-sky-200 group-hover:text-white whitespace-nowrap">
+                Music
+              </span>
+              <span className="text-[9px] sm:text-[10px] lg:text-[11px] font-medium block leading-tight text-sky-200/80 group-hover:text-sky-100 whitespace-nowrap">
+                Stream Now
+              </span>
+            </div>
+          </div>
+          <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-sky-400 to-transparent opacity-85 group-hover:opacity-100 group-hover:h-[3px] transition-all" />
+        </Link>
       </div>
     </section>
   );

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, X, Wifi, WifiOff, Plus, ChevronDown, Settings,
   SlidersHorizontal, Menu, Bookmark, Tv, Film, Headphones, BookOpen,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Disc3
 } from 'lucide-react';
 import { getVaultPin } from '../../../utils/localStore';
 import CachedImage from '../../../utils/imageCache';
@@ -696,6 +696,16 @@ function DashboardNavbar({
           )}
         </div>
 
+        {/* Desktop Music Hub Link */}
+        <Link
+          href="/musics"
+          className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold nav-liquid-glass text-sky-300 hover:text-white border border-sky-500/30 hover:border-sky-400/70 transition cursor-pointer shrink-0"
+          title="Open GaneshSpace Music"
+        >
+          <Disc3 size={14} className="text-sky-400" />
+          <span>Music</span>
+        </Link>
+
         {/* Desktop Unified Media Actions Trigger (Click Only Modal) */}
         <div
           ref={actionModalRef}
@@ -1057,6 +1067,15 @@ function DashboardNavbar({
         >
           {quickActionsOpen ? <X size={15} /> : <SlidersHorizontal size={15} />}
         </button>
+
+        {/* Mobile Music Button */}
+        <Link
+          href="/musics"
+          className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full nav-liquid-glass text-sky-400 hover:text-white border border-sky-500/30 shrink-0"
+          title="GaneshSpace Music"
+        >
+          <Disc3 size={15} />
+        </Link>
 
         {/* Hamburger Menu Trigger */}
         <button

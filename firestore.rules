@@ -1,0 +1,60 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Existing GaneshSpace user documents & personal media subcollections
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // GaneshSpace Music personal subcollections
+      match /musicFavorites/{songId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /musicPlaylists/{playlistId} {
+        allow read: if (request.auth != null && request.auth.uid == userId)
+          || resource.data.isPublic == true;
+        allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /musicRecentlyPlayed/{songId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /musicRecentPlaylists/{playlistId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /musicFollowedArtists/{artistId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /musicSettings/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Shared Music Catalog & Trusted Server-Side Analytics
+    // Clients can read metadata & weekly/daily charts, but ONLY trusted backend Service Account
+    // credentials (/api/music/stats) may create or increment play counts and weekly stats.
+    match /musicMetadata/{songId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /musicPlayEvents/{eventId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    match /musicDailyStats/{dateKey} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /musicWeeklyStats/{weekKey} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

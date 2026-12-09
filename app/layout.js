@@ -2,6 +2,8 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from './context/AuthContext';
 import { OfflineProvider } from './context/OfflineContext';
+import { MusicPlayerProvider } from './context/MusicPlayerContext';
+import GlobalMusicPlayer from './components/music/player/GlobalMusicPlayer';
 import CookieConsent from './components/CookieConsent';
 import PwaRegistration from './components/PwaRegistration';
 import NotificationBanner from './components/NotificationBanner';
@@ -53,12 +55,15 @@ export default function RootLayout({ children }) {
         </div>
         <AuthProvider>
           <OfflineProvider>
-            {children}
-            <MobileBottomNav />
-            <CookieConsent />
-            <PwaRegistration />
-            <NotificationBanner />
-            <AutoPushPrompt />
+            <MusicPlayerProvider>
+              {children}
+              <GlobalMusicPlayer />
+              <MobileBottomNav />
+              <CookieConsent />
+              <PwaRegistration />
+              <NotificationBanner />
+              <AutoPushPrompt />
+            </MusicPlayerProvider>
           </OfflineProvider>
         </AuthProvider>
       </body>

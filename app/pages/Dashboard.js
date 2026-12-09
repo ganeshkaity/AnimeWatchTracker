@@ -84,6 +84,7 @@ import TopRatedMasterpiecesSection from '../components/dashboard/sections/TopRat
 import TopRatedMoviesSection from '../components/dashboard/sections/TopRatedMoviesSection';
 import PopularLanguagesSection from '../components/dashboard/sections/PopularLanguagesSection';
 import PopularGenresSection from '../components/dashboard/sections/PopularGenresSection';
+import DashboardMusicDiscoverySections from '../components/dashboard/sections/DashboardMusicDiscoverySections';
 import UpcomingMoviesSection from '../components/dashboard/sections/UpcomingMoviesSection';
 import UpcomingAnimesSection from '../components/dashboard/sections/UpcomingAnimesSection';
 import EndlessGenreSections from '../components/dashboard/sections/EndlessGenreSections';
@@ -4187,6 +4188,9 @@ export default function Dashboard({ onSelectAnime }) {
 
         {/* Popular Genres (Image 1 & 3) */}
         <PopularGenresSection />
+
+        {/* You May Like & Hot Playlists (20 Music Items Each) */}
+        <DashboardMusicDiscoverySections />
 
         {/* Upcoming Movies & Animes (10 items each, refreshed daily) */}
         <UpcomingMoviesSection

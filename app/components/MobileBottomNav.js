@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Film, Tv, Bookmark, CalendarDays } from 'lucide-react';
+import { Home, Film, Tv, Bookmark, Disc3 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { label: 'Movies', href: '/movies', icon: Film, match: (p) => p.startsWith('/movies') },
   { label: 'Animes', href: '/animes', icon: Tv, match: (p) => p.startsWith('/animes') || p.startsWith('/anime') },
   { label: 'Watchlist', href: '/watchlist', icon: Bookmark, match: (p) => p.startsWith('/watchlist') },
-  { label: 'Schedule', href: '/schedule', icon: CalendarDays, match: (p) => p.startsWith('/schedule') },
+  { label: 'Music', href: '/musics', icon: Disc3, match: (p) => p.startsWith('/musics') },
 ];
 
 export default function MobileBottomNav() {
@@ -41,10 +41,12 @@ export default function MobileBottomNav() {
     };
   }, []);
 
-  // Hide during initial auth/boot loading, Ask AI modal open, or immersive full-screen player/reader routes
+  // Hide during initial auth/boot loading, Ask AI modal open, inside /musics pages, or immersive full-screen routes
   if (
     loading ||
     aiModalOpen ||
+    pathname.startsWith('/musics') ||
+    pathname.startsWith('/music') ||
     pathname.startsWith('/player') ||
     pathname.startsWith('/reader') ||
     pathname.startsWith('/audio-player')
