@@ -102,18 +102,95 @@ const HiddenVaultView = dynamic(() => import('../components/vault/HiddenVaultVie
 const AchievementsModal = dynamic(() => import('../components/AchievementsModal'), { ssr: false });
 const HelpShortcutsModal = dynamic(() => import('../components/HelpShortcutsModal'), { ssr: false });
 
+const DASHBOARD_UI_STORAGE_KEY = 'gs_dashboard_ui_state_v1';
+const DASHBOARD_EP_COUNTS_STORAGE_KEY = 'gs_dashboard_hero_ep_counts_v1';
+const DASHBOARD_EP_COUNTS_TTL_MS = 10 * 60 * 1000;
+let DASHBOARD_UI_MEMORY_STATE = null;
+let DASHBOARD_EP_COUNTS_MEMORY = null;
+
+function readDashboardUiState() {
+  if (DASHBOARD_UI_MEMORY_STATE) return DASHBOARD_UI_MEMORY_STATE;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem(DASHBOARD_UI_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          DASHBOARD_UI_MEMORY_STATE = parsed;
+          return parsed;
+        }
+      }
+    } catch {}
+  }
+  return {};
+}
+
+function saveDashboardUiState(patch) {
+  const next = { ...readDashboardUiState(), ...patch };
+  DASHBOARD_UI_MEMORY_STATE = next;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(DASHBOARD_UI_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+}
+
+function readCachedHeroEpCounts() {
+  const now = Date.now();
+  if (DASHBOARD_EP_COUNTS_MEMORY && now - DASHBOARD_EP_COUNTS_MEMORY.cachedAt < DASHBOARD_EP_COUNTS_TTL_MS) {
+    return DASHBOARD_EP_COUNTS_MEMORY;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem(DASHBOARD_EP_COUNTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.data && now - parsed.cachedAt < DASHBOARD_EP_COUNTS_TTL_MS) {
+          DASHBOARD_EP_COUNTS_MEMORY = parsed;
+          return parsed;
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function writeCachedHeroEpCounts(data, slidesKey) {
+  const entry = { data, slidesKey, cachedAt: Date.now() };
+  DASHBOARD_EP_COUNTS_MEMORY = entry;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(DASHBOARD_EP_COUNTS_STORAGE_KEY, JSON.stringify(entry));
+    } catch {}
+  }
+}
+
 export default function Dashboard({ onSelectAnime }) {
   const router = useRouter();
   const { currentUser, updateVlcPath, updateDefaultPlayer } = useAuth();
   const { isOffline, isManualOffline, isSyncing, lastSyncedAt, setManualOffline, syncNow } = useOffline();
 
-  const [animes, setAnimes] = useState([]);
-  const [mangas, setMangas] = useState([]);
-  const [audioStories, setAudioStories] = useState([]);
-  const [movies, setMovies] = useState([]);
-  const [watchlist, setWatchlist] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingMovies, setLoadingMovies] = useState(true);
+  const initialSavedUiRef = useRef(readDashboardUiState());
+
+  const [animes, setAnimes] = useState(() => (typeof window !== 'undefined' ? getLocalAnimes() || [] : []));
+  const [mangas, setMangas] = useState(() => (typeof window !== 'undefined' ? getLocalMangas() || [] : []));
+  const [audioStories, setAudioStories] = useState(() => (typeof window !== 'undefined' ? getLocalAudioStories() || [] : []));
+  const [movies, setMovies] = useState(() => (typeof window !== 'undefined' ? getLocalMovies() || [] : []));
+  const [watchlist, setWatchlist] = useState(() => (typeof window !== 'undefined' ? getLocalWatchlist() || [] : []));
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const local = getLocalAnimes();
+      return !(local && local.length > 0);
+    }
+    return true;
+  });
+  const [loadingMovies, setLoadingMovies] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const local = getLocalMovies();
+      return !(local && local.length > 0);
+    }
+    return true;
+  });
   const [loadingManga, setLoadingManga] = useState(() => {
     if (typeof window !== 'undefined') {
       const local = getLocalMangas();
@@ -218,10 +295,10 @@ export default function Dashboard({ onSelectAnime }) {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-  const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState('recent'); // recent, alpha, progress
-  const [filterBy, setFilterBy] = useState('all'); // all, active, completed
-  const [selectedGenre, setSelectedGenre] = useState('All');
+  const [search, setSearch] = useState(() => initialSavedUiRef.current.search || '');
+  const [sortBy, setSortBy] = useState(() => initialSavedUiRef.current.sortBy || 'recent'); // recent, alpha, progress
+  const [filterBy, setFilterBy] = useState(() => initialSavedUiRef.current.filterBy || 'all'); // all, active, completed
+  const [selectedGenre, setSelectedGenre] = useState(() => initialSavedUiRef.current.selectedGenre || 'All');
   const [isScrolled, setIsScrolled] = useState(false);
   const heroSentinelRef = useRef(null);
 
@@ -474,7 +551,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   // Hero Carousel State
-  const [currentSlide, setCurrentSlide] = useState(0);
+  const [currentSlide, setCurrentSlide] = useState(() => Number(initialSavedUiRef.current.currentSlide) || 0);
   const [slideDirection, setSlideDirection] = useState(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
@@ -785,7 +862,10 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Get dynamic lists from database animes, mangas, audio stories, movies and web series (excluding vault items)
   const visibleWebseries = useMemo(() => (effectiveVaultReady ? (webseriesList || []).filter(isVisibleNonVaultItem) : []), [effectiveVaultReady, webseriesList, isVisibleNonVaultItem]);
-  const [heroDbEpCounts, setHeroDbEpCounts] = useState({});
+  const [heroDbEpCounts, setHeroDbEpCounts] = useState(() => {
+    const cached = readCachedHeroEpCounts();
+    return cached?.data || {};
+  });
   const [heroDbDescriptions, setHeroDbDescriptions] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -856,7 +936,12 @@ export default function Dashboard({ onSelectAnime }) {
     const uid = currentUser?.uid || getUserId();
     if (!uid) return;
 
-    // 2. Fetch authoritative subcollection counts directly from Firestore DB
+    const cachedCountsEntry = readCachedHeroEpCounts();
+    if (cachedCountsEntry && cachedCountsEntry.slidesKey === heroSlidesKey) {
+      return;
+    }
+
+    // 2. Fetch authoritative subcollection counts directly from Firestore DB (cached in sessionStorage for 10 min)
     (async () => {
       const dbCounts = {};
       await Promise.all(
@@ -897,6 +982,8 @@ export default function Dashboard({ onSelectAnime }) {
       );
 
       if (!cancelled && Object.keys(dbCounts).length > 0) {
+        const mergedCounts = { ...localCounts, ...dbCounts };
+        writeCachedHeroEpCounts(mergedCounts, heroSlidesKey);
         setHeroDbEpCounts((prev) => ({ ...prev, ...dbCounts }));
       }
     })();
@@ -3869,14 +3956,72 @@ export default function Dashboard({ onSelectAnime }) {
       .sort((a, b) => new Date(b.addedAt || b.createdAt || b.updatedAt || 0) - new Date(a.addedAt || a.createdAt || a.updatedAt || 0));
   }, [visibleWatchlist]);
 
-  // ── Lazy-Load Chunking for Anime Catalog (Initial 24, +24 on scroll) ───────
-  const [visibleCount, setVisibleCount] = useState(24);
+  // ── Lazy-Load Chunking for Anime Catalog (Initial 24, +24 on scroll, persisted across navigation) ───────
+  const [visibleCount, setVisibleCount] = useState(() => {
+    const saved = Number(initialSavedUiRef.current.visibleCount);
+    return Number.isFinite(saved) && saved >= 24 ? saved : 24;
+  });
   const loadMoreRef = useRef(null);
+  const prevFilterTupleRef = useRef(`${sortBy}::${filterBy}::${selectedGenre}`);
 
-  // Reset pagination count when filter or sort changes
+  // Reset pagination count ONLY when filter or sort actively changes after mount
   useEffect(() => {
-    setVisibleCount(24);
+    const nextTuple = `${sortBy}::${filterBy}::${selectedGenre}`;
+    if (prevFilterTupleRef.current !== nextTuple) {
+      prevFilterTupleRef.current = nextTuple;
+      setVisibleCount(24);
+    }
   }, [sortBy, filterBy, selectedGenre]);
+
+  // Persist Dashboard filter, hero slide, and catalog pagination state across navigation
+  useEffect(() => {
+    saveDashboardUiState({
+      search,
+      sortBy,
+      filterBy,
+      selectedGenre,
+      currentSlide,
+      visibleCount,
+    });
+  }, [search, sortBy, filterBy, selectedGenre, currentSlide, visibleCount]);
+
+  // Scroll tracking & instant scroll restoration when returning to Dashboard
+  const dashboardScrollRestoredRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    if (!dashboardScrollRestoredRef.current) {
+      const targetY = Number(initialSavedUiRef.current.scrollY || 0);
+      const hasHash = Boolean(window.location.hash && window.location.hash.length > 1);
+      if (!hasHash && targetY > 0) {
+        dashboardScrollRestoredRef.current = true;
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+          setTimeout(() => {
+            if (Math.abs(window.scrollY - targetY) > 60) {
+              window.scrollTo({ top: targetY, behavior: 'auto' });
+            }
+          }, 120);
+        });
+      } else {
+        dashboardScrollRestoredRef.current = true;
+      }
+    }
+
+    let rafId = null;
+    const onScrollSave = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        saveDashboardUiState({ scrollY: window.scrollY });
+      });
+    };
+    window.addEventListener('scroll', onScrollSave, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScrollSave);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // IntersectionObserver to lazily load next batch when scrolling near bottom
   useEffect(() => {

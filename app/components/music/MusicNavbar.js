@@ -245,6 +245,19 @@ export default function MusicNavbar({ initialQuery = '', onOpenSearchFocus }) {
           </button>
 
           <Link
+            href="/musics/search"
+            className={`md:hidden w-8 h-8 rounded-lg flex items-center justify-center border transition ${
+              isExplore
+                ? 'bg-[#1ed760] text-black border-[#1ed760]'
+                : 'bg-black/25 border-white/10 text-neutral-200 hover:text-white hover:bg-black/45'
+            }`}
+            title="Explore Music"
+            aria-label="Explore Music"
+          >
+            <Compass size={14} />
+          </Link>
+
+          <Link
             href="/musics/library"
             className={`md:hidden w-8 h-8 rounded-lg flex items-center justify-center border transition ${
               isLibrary

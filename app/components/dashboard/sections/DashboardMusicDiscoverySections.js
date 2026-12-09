@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Sparkles, Flame } from 'lucide-react';
 import { useMusicPlayer } from '../../../context/MusicPlayerContext';
@@ -22,7 +22,6 @@ function HorizontalMusicRow({ id, title, icon: Icon, iconColor = 'text-[#1ed760]
     <section id={id} className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          {Icon && <Icon size={18} className={`${iconColor} shrink-0`} />}
           <h2 className="text-lg sm:text-xl font-extrabold tracking-wide text-white truncate">
             {title}
           </h2>
@@ -33,7 +32,7 @@ function HorizontalMusicRow({ id, title, icon: Icon, iconColor = 'text-[#1ed760]
             href={viewAllHref}
             className="text-xs font-bold text-gray-300 hover:text-white flex items-center gap-1 transition px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10"
           >
-            <span>Open Music</span>
+            <span>Explore</span>
             <ChevronRight size={14} />
           </Link>
 
@@ -72,16 +71,76 @@ function HorizontalMusicRow({ id, title, icon: Icon, iconColor = 'text-[#1ed760]
   );
 }
 
+const DASH_MUSIC_CACHE_KEY = 'gs_dashboard_music_cache_v1';
+const DASH_MUSIC_TTL_MS = 15 * 60 * 1000;
+const DASH_MUSIC_MEM_CACHE = new Map();
+
+function readDashMusicCache(cacheKey) {
+  const now = Date.now();
+  const mem = DASH_MUSIC_MEM_CACHE.get(cacheKey);
+  if (mem && now - mem.cachedAt < DASH_MUSIC_TTL_MS) {
+    return mem;
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(DASH_MUSIC_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const entry = parsed?.[cacheKey];
+    if (entry && now - entry.cachedAt < DASH_MUSIC_TTL_MS) {
+      DASH_MUSIC_MEM_CACHE.set(cacheKey, entry);
+      return entry;
+    }
+  } catch {}
+  return null;
+}
+
+function writeDashMusicCache(cacheKey, youMayLike, hotPlaylists) {
+  const entry = { youMayLike, hotPlaylists, cachedAt: Date.now() };
+  DASH_MUSIC_MEM_CACHE.set(cacheKey, entry);
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(DASH_MUSIC_CACHE_KEY);
+    const existing = raw ? JSON.parse(raw) : {};
+    const trimmed = Object.entries(existing)
+      .filter(([k]) => k !== cacheKey)
+      .slice(-3);
+    trimmed.push([cacheKey, entry]);
+    window.sessionStorage.setItem(DASH_MUSIC_CACHE_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+  } catch {}
+}
+
 export default function DashboardMusicDiscoverySections() {
   const { settings, recentlyPlayed, favorites } = useMusicPlayer();
   const [youMayLike, setYouMayLike] = useState([]);
   const [hotPlaylists, setHotPlaylists] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const lang = settings?.preferredLanguage || 'hindi';
+  const art = settings?.artworkSource || 'jiosaavn';
+  const seedId = recentlyPlayed[0]?.id || favorites[0]?.id || '';
+  const cacheKey = `${lang}::${art}::${seedId}`;
+
+  useLayoutEffect(() => {
+    const cached = readDashMusicCache(cacheKey);
+    if (cached) {
+      setYouMayLike(cached.youMayLike || []);
+      setHotPlaylists(cached.hotPlaylists || []);
+      setLoading(false);
+    }
+  }, [cacheKey]);
+
   useEffect(() => {
+    const cached = readDashMusicCache(cacheKey);
+    if (cached) {
+      setYouMayLike(cached.youMayLike || []);
+      setHotPlaylists(cached.hotPlaylists || []);
+      setLoading(false);
+      return undefined;
+    }
+
     let active = true;
-    const lang = settings?.preferredLanguage || 'hindi';
-    const art = settings?.artworkSource || 'jiosaavn';
+    setLoading(true);
 
     (async () => {
       try {
@@ -94,11 +153,10 @@ export default function DashboardMusicDiscoverySections() {
         const pls = Array.isArray(homeJson?.recommendedPlaylists) ? homeJson.recommendedPlaylists : [];
 
         // Blend personalized recommendations if user has listening history
-        const seed = recentlyPlayed[0] || favorites[0];
-        if (seed?.id) {
+        if (seedId) {
           try {
             const recRes = await fetch(
-              `/api/music/song/${encodeURIComponent(seed.id)}?artworkSource=${encodeURIComponent(art)}`
+              `/api/music/song/${encodeURIComponent(seedId)}?artworkSource=${encodeURIComponent(art)}`
             );
             if (recRes.ok) {
               const recJson = await recRes.json();
@@ -112,9 +170,15 @@ export default function DashboardMusicDiscoverySections() {
           } catch {}
         }
 
+        const nextSongs = songs.slice(0, 20);
+        const nextPlaylists = pls.slice(0, 20);
+        if (nextSongs.length > 0 || nextPlaylists.length > 0) {
+          writeDashMusicCache(cacheKey, nextSongs, nextPlaylists);
+        }
+
         if (active) {
-          setYouMayLike(songs.slice(0, 20));
-          setHotPlaylists(pls.slice(0, 20));
+          setYouMayLike(nextSongs);
+          setHotPlaylists(nextPlaylists);
         }
       } catch {
         // Silent fail so main dashboard stays unaffected
@@ -126,7 +190,7 @@ export default function DashboardMusicDiscoverySections() {
     return () => {
       active = false;
     };
-  }, [settings?.preferredLanguage, settings?.artworkSource]);
+  }, [cacheKey, lang, art, seedId]);
 
   return (
     <>

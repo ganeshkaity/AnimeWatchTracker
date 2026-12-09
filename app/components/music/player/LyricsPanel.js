@@ -109,7 +109,7 @@ export default function LyricsPanel({ song, compact = false }) {
               <span className="text-[10px] text-[#1ed760] font-semibold uppercase tracking-wider">
                 {lyricsData.hasSynced
                   ? isTrackingActiveSong && syncPaused
-                    ? 'Synced LRC • Paused'
+                    ? 'Synced LRC'
                     : 'Synced LRC'
                   : 'Plain Text'}
               </span>

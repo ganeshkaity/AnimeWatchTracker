@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Flame,
@@ -25,6 +25,96 @@ import ArtistCircleCard from '../components/music/cards/ArtistCircleCard';
 import MusicSection from '../components/music/sections/MusicSection';
 import { MusicArtistRowSkeleton, MusicCarouselSkeleton } from '../components/music/sections/MusicSkeletons';
 
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const HOME_CACHE_STORAGE_KEY = 'gs_musics_home_cache_v1';
+const REC_CACHE_STORAGE_KEY = 'gs_musics_rec_cache_v1';
+const UI_STATE_STORAGE_KEY = 'gs_musics_ui_state_v1';
+
+const HOME_FEED_MEMORY_CACHE = new Map();
+const REC_FOR_YOU_MEMORY_CACHE = new Map();
+let PERSISTED_UI_STATE = null;
+
+function readStorageJson(key) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageJson(key, value) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+function getCachedHomeFeed(cacheKey) {
+  const now = Date.now();
+  const mem = HOME_FEED_MEMORY_CACHE.get(cacheKey);
+  if (mem && now - mem.cachedAt < CACHE_TTL_MS) {
+    return mem.data;
+  }
+  const stored = readStorageJson(HOME_CACHE_STORAGE_KEY);
+  const entry = stored?.[cacheKey];
+  if (entry && entry.data && now - entry.cachedAt < CACHE_TTL_MS) {
+    HOME_FEED_MEMORY_CACHE.set(cacheKey, entry);
+    return entry.data;
+  }
+  return null;
+}
+
+function setCachedHomeFeed(cacheKey, data) {
+  const entry = { data, cachedAt: Date.now() };
+  HOME_FEED_MEMORY_CACHE.set(cacheKey, entry);
+  const stored = readStorageJson(HOME_CACHE_STORAGE_KEY) || {};
+  // Keep only the 6 most recent language/artwork entries to stay well within sessionStorage limits
+  const entries = Object.entries(stored)
+    .filter(([k]) => k !== cacheKey)
+    .slice(-5);
+  entries.push([cacheKey, entry]);
+  writeStorageJson(HOME_CACHE_STORAGE_KEY, Object.fromEntries(entries));
+}
+
+function getCachedRecFeed(cacheKey) {
+  const now = Date.now();
+  const mem = REC_FOR_YOU_MEMORY_CACHE.get(cacheKey);
+  if (mem && now - mem.cachedAt < CACHE_TTL_MS) {
+    return mem.tracks;
+  }
+  const stored = readStorageJson(REC_CACHE_STORAGE_KEY);
+  const entry = stored?.[cacheKey];
+  if (entry && Array.isArray(entry.tracks) && now - entry.cachedAt < CACHE_TTL_MS) {
+    REC_FOR_YOU_MEMORY_CACHE.set(cacheKey, entry);
+    return entry.tracks;
+  }
+  return null;
+}
+
+function setCachedRecFeed(cacheKey, tracks) {
+  const entry = { tracks, cachedAt: Date.now() };
+  REC_FOR_YOU_MEMORY_CACHE.set(cacheKey, entry);
+  writeStorageJson(REC_CACHE_STORAGE_KEY, { [cacheKey]: entry });
+}
+
+function getPersistedUiState() {
+  if (PERSISTED_UI_STATE) return PERSISTED_UI_STATE;
+  const stored = readStorageJson(UI_STATE_STORAGE_KEY);
+  if (stored && typeof stored === 'object') {
+    PERSISTED_UI_STATE = stored;
+    return stored;
+  }
+  return null;
+}
+
+function savePersistedUiState(patch) {
+  const next = { ...(getPersistedUiState() || {}), ...patch };
+  PERSISTED_UI_STATE = next;
+  writeStorageJson(UI_STATE_STORAGE_KEY, next);
+}
+
 function getTimeGreeting() {
   const hr = new Date().getHours();
   if (hr < 12) return 'Good morning';
@@ -48,61 +138,161 @@ export default function MusicsHomePage() {
   const [recommendedForYou, setRecommendedForYou] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [langReady, setLangReady] = useState(false);
 
+  const hydratedRef = useRef(false);
+  const scrollRestoredRef = useRef(false);
+  const prevPreferredLangRef = useRef(settings.preferredLanguage);
+
+  // Restore persisted UI state + cached feed synchronously before first paint (avoids SSR hydration mismatch & reload flash)
+  useLayoutEffect(() => {
+    const savedUi = getPersistedUiState();
+    const initialLang = savedUi?.selectedLang || settings.preferredLanguage || 'hindi';
+    if (savedUi?.selectedLang && savedUi.selectedLang !== selectedLang) {
+      setSelectedLang(savedUi.selectedLang);
+    }
+
+    const artworkSource = settings.artworkSource || 'jiosaavn';
+    const cacheKey = `${initialLang}::${artworkSource}`;
+    const cachedHome = getCachedHomeFeed(cacheKey);
+    if (cachedHome) {
+      setHomeData(cachedHome);
+      setLoading(false);
+    }
+
+    const seedTrack = recentlyPlayed[0] || favorites[0];
+    if (seedTrack?.id) {
+      const recKey = `${seedTrack.id}::${artworkSource}`;
+      const cachedRec = getCachedRecFeed(recKey);
+      if (cachedRec) {
+        setRecommendedForYou(cachedRec);
+      }
+    }
+
+    hydratedRef.current = true;
+    setLangReady(true);
+
+    if (cachedHome && !scrollRestoredRef.current && typeof savedUi?.scrollY === 'number' && savedUi.scrollY > 0) {
+      scrollRestoredRef.current = true;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedUi.scrollY, behavior: 'auto' });
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Only override selectedLang if user actively changes preferredLanguage in settings
   useEffect(() => {
-    if (settings.preferredLanguage) {
+    if (
+      settings.preferredLanguage &&
+      prevPreferredLangRef.current !== settings.preferredLanguage
+    ) {
+      prevPreferredLangRef.current = settings.preferredLanguage;
       setSelectedLang(settings.preferredLanguage);
+      savePersistedUiState({ selectedLang: settings.preferredLanguage });
     }
   }, [settings.preferredLanguage]);
 
-  const fetchHome = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(
-        `/api/music/home?language=${encodeURIComponent(selectedLang)}&artworkSource=${
-          settings.artworkSource || 'jiosaavn'
-        }`
-      );
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Could not load music discovery feed.');
+  // Persist language selection & scroll position across navigation
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    savePersistedUiState({ selectedLang });
+  }, [selectedLang]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    let rafId = null;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        savePersistedUiState({ scrollY: window.scrollY });
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const fetchHome = useCallback(
+    async ({ force = false } = {}) => {
+      const artworkSource = settings.artworkSource || 'jiosaavn';
+      const cacheKey = `${selectedLang}::${artworkSource}`;
+
+      if (!force) {
+        const cached = getCachedHomeFeed(cacheKey);
+        if (cached) {
+          setHomeData(cached);
+          setError('');
+          setLoading(false);
+          return;
+        }
       }
-      setHomeData(data);
-    } catch (err) {
-      setError(err?.message || 'Unable to connect to music providers.');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedLang, settings.artworkSource]);
+
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(
+          `/api/music/home?language=${encodeURIComponent(selectedLang)}&artworkSource=${encodeURIComponent(
+            artworkSource
+          )}`
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Could not load music discovery feed.');
+        }
+        setCachedHomeFeed(cacheKey, data);
+        setHomeData(data);
+      } catch (err) {
+        setError(err?.message || 'Unable to connect to music providers.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedLang, settings.artworkSource]
+  );
 
   useEffect(() => {
+    if (!langReady) return;
     fetchHome();
-  }, [fetchHome]);
+  }, [langReady, fetchHome]);
+
+  const seedTrackId = recentlyPlayed[0]?.id || favorites[0]?.id || '';
 
   useEffect(() => {
-    const seedTrack = recentlyPlayed[0] || favorites[0];
-    if (!seedTrack?.id) {
+    if (!seedTrackId) {
       setRecommendedForYou([]);
       return;
     }
+    const artworkSource = settings.artworkSource || 'jiosaavn';
+    const recKey = `${seedTrackId}::${artworkSource}`;
+    const cachedRec = getCachedRecFeed(recKey);
+    if (cachedRec) {
+      setRecommendedForYou(cachedRec);
+      return;
+    }
+
     let active = true;
     fetch(
-      `/api/music/song/${encodeURIComponent(seedTrack.id)}?artworkSource=${
-        settings.artworkSource || 'jiosaavn'
-      }`
+      `/api/music/song/${encodeURIComponent(seedTrackId)}?artworkSource=${encodeURIComponent(
+        artworkSource
+      )}`
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (active && Array.isArray(d?.relatedSongs)) {
-          setRecommendedForYou(d.relatedSongs.slice(0, 12));
+          const sliced = d.relatedSongs.slice(0, 12);
+          setCachedRecFeed(recKey, sliced);
+          setRecommendedForYou(sliced);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [recentlyPlayed, favorites, settings.artworkSource]);
+  }, [seedTrackId, settings.artworkSource]);
 
   const greeting = useMemo(() => getTimeGreeting(), []);
 
@@ -194,7 +384,7 @@ export default function MusicsHomePage() {
             </div>
             <button
               type="button"
-              onClick={fetchHome}
+              onClick={() => fetchHome({ force: true })}
               className="px-3.5 py-1.5 rounded-lg bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw size={13} /> Retry

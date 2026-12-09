@@ -19,6 +19,23 @@ const GENRE_ROW_DEFINITIONS = [
   { id: 'crime-thriller', title: 'Crime Thrillers', filterGenre: 'Crime', mediaFilter: 'all' },
 ];
 
+const ENDLESS_VISIBLE_KEY = 'gs_dashboard_endless_visible_v1';
+let ENDLESS_VISIBLE_MEMORY = null;
+
+function readEndlessVisibleCount() {
+  if (typeof ENDLESS_VISIBLE_MEMORY === 'number') return ENDLESS_VISIBLE_MEMORY;
+  if (typeof window !== 'undefined') {
+    try {
+      const val = Number(window.sessionStorage.getItem(ENDLESS_VISIBLE_KEY));
+      if (Number.isFinite(val) && val >= 2) {
+        ENDLESS_VISIBLE_MEMORY = val;
+        return val;
+      }
+    } catch {}
+  }
+  return 2;
+}
+
 function EndlessGenreSections({
   movies = [],
   animes = [],
@@ -33,8 +50,17 @@ function EndlessGenreSections({
   const { currentUser } = useAuth();
 
   const [movieGroups, setMovieGroups] = useState(() => (typeof window !== 'undefined' ? getLocalMovieGroups() || [] : []));
-  const [visibleCount, setVisibleCount] = useState(2);
+  const [visibleCount, setVisibleCount] = useState(() => readEndlessVisibleCount());
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  useEffect(() => {
+    ENDLESS_VISIBLE_MEMORY = visibleCount;
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(ENDLESS_VISIBLE_KEY, String(visibleCount));
+      } catch {}
+    }
+  }, [visibleCount]);
   const observerTargetRef = useRef(null);
   const rowRefs = useRef({});
 
