@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, X, Bookmark, Tv, Film, Headphones,
   BookOpen, Sparkles, Play, StickyNote,
   Compass, Settings, Plus, WifiOff, Wifi, RefreshCw,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon
 } from 'lucide-react';
 import { GENRES_LIST } from '../utils/dashboardHelpers';
 import { getLocalMovieGroups } from '../../../utils/localStore';
@@ -277,6 +277,14 @@ export default function DashboardMobileMenu({
                   >
                     <StickyNote size={15} className="text-emerald-400" /> Personal Notes
                   </Link>
+                  <Link
+                    href="/anime-image-search"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-2 px-3 rounded-md text-xs font-bold bg-[#141720] hover:bg-[#1b1f2b] border border-white/15 text-neutral-100 flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <ImageIcon size={15} /> Search Anime by Image (trace.moe)
+                  </Link>
+
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (onOpenAchievements) onOpenAchievements(); }}
@@ -366,6 +374,14 @@ export default function DashboardMobileMenu({
                   >
                     <CalendarDays size={15} /> Release Calendar
                   </button>
+
+                  <Link
+                    href="/anime-image-search"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-2 px-3 rounded-md text-xs font-bold bg-[#141720] hover:bg-[#1b1f2b] border border-white/15 text-neutral-100 flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <ImageIcon size={15} /> Search Anime by Image (trace.moe)
+                  </Link>
 
                   <button
                     type="button"

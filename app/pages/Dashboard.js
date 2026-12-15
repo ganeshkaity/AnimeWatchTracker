@@ -71,6 +71,7 @@ import DashboardHero from '../components/dashboard/layout/DashboardHero';
 import MediaCategoriesBar from '../components/dashboard/layout/MediaCategoriesBar';
 import ThisWeekSection from '../components/dashboard/sections/ThisWeekSection';
 import DashboardFooter from '../components/dashboard/layout/DashboardFooter';
+import DashboardMoeCounter from '../components/dashboard/layout/DashboardMoeCounter';
 
 // Extracted Section Components
 import ContinueWatchingSection from '../components/dashboard/sections/ContinueWatchingSection';
@@ -4369,6 +4370,9 @@ export default function Dashboard({ onSelectAnime }) {
         onOpenAchievements={() => setShowAchievementsModal(true)}
         onOpenShortcuts={() => setShowShortcutsModal(true)}
       />
+
+      {/* MoeCounter (After Footer) */}
+      <DashboardMoeCounter />
 
       {/* Desktop Card Hover Preview Modal */}
       {Boolean(activePreview) && (

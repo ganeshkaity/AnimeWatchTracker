@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, X, Wifi, WifiOff, Plus, ChevronDown, Settings,
   SlidersHorizontal, Menu, Bookmark, Tv, Film, Headphones, BookOpen,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon
 } from 'lucide-react';
 import { getVaultPin } from '../../../utils/localStore';
 import CachedImage from '../../../utils/imageCache';
@@ -1033,6 +1033,24 @@ function DashboardNavbar({
                   </div>
                 </Link>
 
+                {/* 10b. Anime Image Search (trace.moe) */}
+                <Link
+                  href="/anime-image-search"
+                  onClick={() => setShowActionModal(false)}
+                  className="w-full flex items-center gap-3 p-2.5 rounded-md transition text-left group hover:bg-white/[0.06] border border-transparent hover:border-white/15 cursor-pointer"
+                >
+                  <div className="w-8 h-8 rounded-sm bg-[#161925] border border-white/10 text-neutral-200 flex items-center justify-center shrink-0">
+                    <ImageIcon size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-white transition-colors">Anime Image Search</h4>
+                      <span className="text-[9px] font-semibold text-neutral-400">trace.moe</span>
+                    </div>
+                    <p className="text-[10px] text-gray-400 truncate">Find anime title from screenshot</p>
+                  </div>
+                </Link>
+
                 {/* 11. Achievements & Badges */}
                 <button
                   onClick={() => {
@@ -1267,6 +1285,19 @@ function DashboardNavbar({
             >
               <CalendarDays size={14} />
               <span>Release Calendar</span>
+            </Link>
+
+            {/* Anime Image Search (trace.moe) for Mobile */}
+            <Link
+              href="/anime-image-search"
+              onClick={() => setQuickActionsOpen(false)}
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-[#141720] hover:bg-[#1b1f2b] text-neutral-100 border border-white/15 transition cursor-pointer text-xs font-bold"
+            >
+              <span className="flex items-center gap-2">
+                <ImageIcon size={14} />
+                <span>Anime Image Search</span>
+              </span>
+              <span className="text-[9px] font-medium text-neutral-400">trace.moe</span>
             </Link>
 
             {/* Achievements & Badges for Mobile */}

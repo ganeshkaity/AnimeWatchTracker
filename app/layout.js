@@ -7,6 +7,7 @@ import PwaRegistration from './components/PwaRegistration';
 import NotificationBanner from './components/NotificationBanner';
 import AutoPushPrompt from './components/AutoPushPrompt';
 import MobileBottomNav from './components/MobileBottomNav';
+import AotQuoteFooter from './components/AotQuoteFooter';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -54,6 +55,7 @@ export default function RootLayout({ children }) {
         <AuthProvider>
           <OfflineProvider>
             {children}
+            <AotQuoteFooter />
             <MobileBottomNav />
             <CookieConsent />
             <PwaRegistration />
