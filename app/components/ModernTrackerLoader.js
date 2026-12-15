@@ -1,108 +1,172 @@
 "use client";
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import HeroSkeleton from './dashboard/skeletons/HeroSkeleton';
+import ContinueWatchingSkeleton from './dashboard/skeletons/ContinueWatchingSkeleton';
+import MediaRowSkeleton from './dashboard/skeletons/MediaRowSkeleton';
+import TopRatedSkeleton from './dashboard/skeletons/TopRatedSkeleton';
 
-export default function ModernTrackerLoader({ text = "Booting Tracker..." }) {
+function SectionHeaderSkeleton({ widthClass = 'w-44' }) {
   return (
-    <div className="fixed inset-0 z-[100] min-h-screen w-full flex flex-col items-center justify-center bg-[#07090f] overflow-hidden select-none">
-      {/* Dynamic Background Aura Lights */}
-      <div className="absolute w-[500px] h-[500px] rounded-full bg-gradient-to-tr from-[#7c5cff]/15 via-cyan-500/10 to-transparent blur-3xl pointer-events-none animate-pulse" />
-      <div className="absolute w-[350px] h-[350px] rounded-full bg-gradient-to-br from-pink-500/10 via-purple-600/15 to-transparent blur-2xl pointer-events-none" />
+    <div className="flex items-center justify-between gap-3 animate-pulse">
+      <div className="flex items-center gap-2.5">
+        <div className="w-5 h-5 rounded-md bg-white/10" />
+        <div className={`h-5 sm:h-6 ${widthClass} rounded-lg bg-white/10`} />
+      </div>
+      <div className="w-16 h-6 rounded-lg bg-white/[0.06]" />
+    </div>
+  );
+}
 
-      {/* Cyber Grid Lines Overlay */}
-      <div
-        className="absolute inset-0 opacity-[0.03] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)`,
-          backgroundSize: '40px 40px',
-        }}
-      />
-
-      <div className="relative z-10 flex flex-col items-center">
-        {/* Animated Cyber Holographic Ring Center */}
-        <div className="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center">
-          {/* Outer Pulsing Glow */}
-          <div className="absolute inset-0 rounded-full bg-[#7c5cff]/20 blur-xl animate-pulse" />
-
-          {/* Outer Segmented Rotating Ring */}
-          <motion.div
-            className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#7c5cff] border-r-cyan-400"
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 2.2, ease: "linear" }}
-          />
-
-          {/* Middle Counter-Rotating Ring */}
-          <motion.div
-            className="absolute inset-3 rounded-full border border-dashed border-purple-400/50"
-            animate={{ rotate: -360 }}
-            transition={{ repeat: Infinity, duration: 5, ease: "linear" }}
-          />
-
-          {/* Inner Glowing Orbit */}
-          <motion.div
-            className="absolute inset-6 rounded-full border-2 border-transparent border-b-cyan-300 border-l-[#7c5cff]"
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 1.6, ease: "linear" }}
-          />
-
-          {/* Center Brand Hologram / Logo Pulse */}
-          <motion.div
-            className="relative z-20 w-16 h-16 rounded-2xl bg-gradient-to-br from-[#121626] to-[#0c0f1d] border border-white/20 p-2.5 shadow-2xl flex items-center justify-center backdrop-blur-md"
-            animate={{
-              scale: [1, 1.06, 1],
-              boxShadow: [
-                "0 0 15px rgba(124, 92, 255, 0.3)",
-                "0 0 25px rgba(6, 182, 212, 0.5)",
-                "0 0 15px rgba(124, 92, 255, 0.3)",
-              ],
-            }}
-            transition={{ repeat: Infinity, duration: 2.2, ease: "easeInOut" }}
-          >
-            <img
-              src="/logo.png"
-              alt="Logo"
-              className="w-full h-full object-contain filter drop-shadow-[0_0_8px_rgba(124,92,255,0.8)]"
-            />
-          </motion.div>
-
-          {/* Orbiting Photon Particle */}
-          <motion.div
-            className="absolute w-full h-full"
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 2.8, ease: "linear" }}
-          >
-            <div className="w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#22d3ee] -top-1 left-1/2 -translate-x-1/2 absolute" />
-          </motion.div>
+function SchedulePageSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading Schedule"
+      className="min-h-screen w-full bg-[#07090f] text-white px-4 md:px-8 py-6 space-y-6 animate-pulse"
+    >
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Top Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-white/10" />
+            <div className="space-y-2">
+              <div className="w-44 h-6 rounded-lg bg-white/10" />
+              <div className="w-64 h-3.5 rounded bg-white/[0.06]" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-28 h-9 rounded-xl bg-white/10" />
+            <div className="w-24 h-9 rounded-xl bg-white/[0.06]" />
+          </div>
         </div>
 
-        {/* Text & Neon Loading Track */}
-        <div className="mt-8 flex flex-col items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-100 to-gray-400">
-              GANESH<span className="text-[#7c5cff]">SPACE</span>
-            </span>
-          </div>
+        {/* Day Selector Strip */}
+        <div className="grid grid-cols-7 gap-2">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div
+              key={`sched-day-${i}`}
+              className="h-16 rounded-xl bg-[#0d121f] border border-white/10 p-2.5 space-y-2"
+            >
+              <div className="w-10 h-3 rounded bg-white/10" />
+              <div className="w-14 h-4 rounded bg-white/[0.06]" />
+            </div>
+          ))}
+        </div>
 
-          {/* Cyber Status Text with shimmer */}
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-            <span className="text-[11px] uppercase tracking-[0.25em] text-gray-400 font-semibold font-mono">
-              {text}
-            </span>
-          </div>
-
-          {/* Animated Neon Light Progress Track */}
-          <div className="w-48 sm:w-56 h-1 rounded-full bg-white/5 border border-white/10 overflow-hidden relative mt-1">
-            <motion.div
-              className="absolute top-0 bottom-0 w-24 rounded-full bg-gradient-to-r from-transparent via-[#7c5cff] to-cyan-400"
-              animate={{ x: [-100, 240] }}
-              transition={{ repeat: Infinity, duration: 1.4, ease: "easeInOut" }}
-            />
-          </div>
+        {/* Time Slot Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={`sched-slot-${i}`}
+              className="rounded-2xl bg-[#0d121f] border border-white/10 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-32 h-5 rounded-md bg-white/10" />
+                <div className="w-16 h-5 rounded-full bg-white/[0.06]" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-14 rounded-xl bg-white/[0.04] border border-white/[0.06]" />
+                <div className="h-14 rounded-xl bg-white/[0.04] border border-white/[0.06]" />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
+export default function ModernTrackerLoader({ text = 'Booting Tracker...', variant }) {
+  const isSchedule =
+    variant === 'schedule' || (typeof text === 'string' && text.toLowerCase().includes('schedule'));
+
+  if (isSchedule) {
+    return <SchedulePageSkeleton />;
+  }
+
+  return (
+    <div
+      aria-busy="true"
+      aria-label={text || 'Loading Tracker'}
+      className="min-h-screen w-full bg-black text-white flex flex-col pb-20 md:pb-8 overflow-x-hidden select-none"
+    >
+      {/* 1. Top Navbar Skeleton */}
+      <header className="fixed top-0 left-0 right-0 z-50 px-3 sm:px-5 md:px-8 py-2 flex items-center justify-between bg-gradient-to-b from-[#07090f]/90 to-transparent animate-pulse">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-white/10" />
+          <div className="w-28 h-5 rounded-md bg-white/10" />
+        </div>
+
+        <div className="hidden md:block flex-1 max-w-md mx-6">
+          <div className="h-9 w-full rounded-full bg-white/[0.07] border border-white/10" />
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="md:hidden w-8 h-8 rounded-full bg-white/10" />
+          <div className="w-8 h-8 sm:w-24 sm:h-8 rounded-full bg-white/10" />
+          <div className="w-8 h-8 rounded-full bg-white/10" />
+          <div className="w-8 h-8 rounded-full bg-white/10" />
+        </div>
+      </header>
+
+      {/* 2. Hero Spotlight Skeleton */}
+      <HeroSkeleton />
+
+      {/* 3. Main Dashboard Body Skeleton */}
+      <main className="relative flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-7 md:space-y-8">
+        {/* Category Jump Cards Skeleton */}
+        <section aria-hidden="true" className="space-y-2.5 animate-pulse">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-4 h-4 rounded bg-white/10" />
+              <div className="w-36 h-4 rounded bg-white/10" />
+            </div>
+            <div className="hidden sm:block w-44 h-3 rounded bg-white/[0.06]" />
+          </div>
+
+          <div className="flex lg:grid lg:grid-cols-7 gap-1.5 sm:gap-2 lg:gap-2.5 overflow-x-hidden py-1">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <div
+                key={`cat-skeleton-${i}`}
+                className="flex items-center justify-between p-2 lg:p-3 rounded-lg lg:rounded-xl bg-[#0d121f] border border-white/10 min-w-[126px] sm:min-w-[152px] lg:min-w-0 flex-shrink-0 lg:flex-shrink"
+              >
+                <div className="flex items-center gap-2 lg:gap-3 min-w-0 flex-1">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 rounded-md lg:rounded-lg bg-white/10 shrink-0" />
+                  <div className="space-y-1.5 flex-1">
+                    <div className="h-3 w-14 rounded bg-white/10" />
+                    <div className="h-2.5 w-10 rounded bg-white/[0.06]" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Continue Watching Skeleton */}
+        <section aria-hidden="true" className="space-y-3">
+          <SectionHeaderSkeleton widthClass="w-44" />
+          <ContinueWatchingSkeleton count={5} />
+        </section>
+
+        {/* Movies Row Skeleton */}
+        <section aria-hidden="true" className="space-y-3">
+          <SectionHeaderSkeleton widthClass="w-32" />
+          <MediaRowSkeleton count={7} />
+        </section>
+
+        {/* Anime Row Skeleton */}
+        <section aria-hidden="true" className="space-y-3">
+          <SectionHeaderSkeleton widthClass="w-36" />
+          <MediaRowSkeleton count={7} />
+        </section>
+
+        {/* Top Rated Row Skeleton */}
+        <section aria-hidden="true" className="space-y-3">
+          <SectionHeaderSkeleton widthClass="w-48" />
+          <TopRatedSkeleton count={7} />
+        </section>
+      </main>
+    </div>
+  );
+}

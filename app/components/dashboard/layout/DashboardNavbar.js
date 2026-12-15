@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, X, Wifi, WifiOff, Plus, ChevronDown, Settings,
   SlidersHorizontal, Menu, Bookmark, Tv, Film, Headphones, BookOpen,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Disc3
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays
 } from 'lucide-react';
 import { getVaultPin } from '../../../utils/localStore';
 import CachedImage from '../../../utils/imageCache';
@@ -86,12 +86,21 @@ function DashboardNavbar({
   }, []);
 
   const isVaultPinMatch = Boolean(vaultPin && search.trim() === vaultPin);
+  const normalizedSearchKeyword = search.trim().toLowerCase().replace(/\s+/g, ' ');
+  const isEpornerKeywordMatch = ['eporner', 'panu', 'panu hub', 'porn'].includes(normalizedSearchKeyword);
 
   const handleTriggerOpenVault = () => {
     setSearch('');
     setIsSearchOpen(false);
     setMobileSearchOpen(false);
     if (onOpenVault) onOpenVault();
+  };
+
+  const handleTriggerOpenEporner = () => {
+    setSearch('');
+    setIsSearchOpen(false);
+    setMobileSearchOpen(false);
+    router.push('/gs-eporner');
   };
 
   return (
@@ -147,6 +156,10 @@ function DashboardNavbar({
                     handleTriggerOpenVault();
                     return;
                   }
+                  if (isEpornerKeywordMatch) {
+                    handleTriggerOpenEporner();
+                    return;
+                  }
                   router.push(`/results?filter=${encodeURIComponent(search.trim())}`);
                   setIsSearchOpen(false);
                 }
@@ -169,12 +182,31 @@ function DashboardNavbar({
             {/* Mobile Search Results Dropdown */}
             {search.trim().length > 0 && isSearchOpen && (
               <div className="absolute top-full left-0 right-0 mt-2 bg-[#0e131f]/95 backdrop-blur-xl border border-white/15 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)] z-50 max-h-[min(65dvh,calc(100dvh-4.5rem))] overflow-y-auto custom-scrollbar overscroll-contain">
-                {!isVaultPinMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
+                {!isVaultPinMatch && !isEpornerKeywordMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
                   <div className="p-4 text-center text-xs text-gray-400">
                     No anime, manga, audio story, movie, webseries, or watchlist matches found
                   </div>
                 ) : (
                   <div className="p-2 space-y-1">
+                    {isEpornerKeywordMatch && (
+                      <button
+                        type="button"
+                        onClick={handleTriggerOpenEporner}
+                        className="w-full flex items-center gap-3 p-2.5 rounded bg-[#14161d] hover:bg-[#1b1e28] border border-red-500/40 transition cursor-pointer text-left"
+                      >
+                        <div className="w-10 h-10 rounded-sm bg-red-600 border border-red-500 flex items-center justify-center text-white text-sm font-black flex-shrink-0">
+                          পা
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-red-400 block">
+                            18+ Streaming Hub
+                          </span>
+                          <span className="text-xs font-bold text-white block">
+                            Open The পাnu Hub
+                          </span>
+                        </div>
+                      </button>
+                    )}
                     {isVaultPinMatch && (
                       <button
                         type="button"
@@ -435,6 +467,10 @@ function DashboardNavbar({
                   handleTriggerOpenVault();
                   return;
                 }
+                if (isEpornerKeywordMatch) {
+                  handleTriggerOpenEporner();
+                  return;
+                }
                 router.push(`/results?filter=${encodeURIComponent(search.trim())}`);
                 setIsSearchOpen(false);
               }
@@ -457,12 +493,31 @@ function DashboardNavbar({
           {/* Search Recommendations Dropdown */}
           {search.trim().length > 0 && isSearchOpen && (
             <div className="absolute top-full right-0 w-80 lg:w-96 mt-2 bg-[#0e131f]/95 backdrop-blur-xl border border-white/15 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)] z-50 max-h-[min(26rem,calc(100dvh-5.5rem))] overflow-y-auto custom-scrollbar overscroll-contain">
-              {!isVaultPinMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
+              {!isVaultPinMatch && !isEpornerKeywordMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
                 <div className="p-4 text-center text-xs text-gray-400">
                   No anime, manga, audio story, movie, webseries, or watchlist matches found
                 </div>
               ) : (
                 <div className="p-2 space-y-1">
+                  {isEpornerKeywordMatch && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerOpenEporner}
+                      className="w-full flex items-center gap-3 p-2.5 rounded bg-[#14161d] hover:bg-[#1b1e28] border border-red-500/40 transition cursor-pointer text-left"
+                    >
+                      <div className="w-10 h-10 rounded-sm bg-red-600 border border-red-500 flex items-center justify-center text-white text-sm font-black flex-shrink-0">
+                        পা
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-red-400 block">
+                          18+ Streaming Hub
+                        </span>
+                        <span className="text-xs font-bold text-white block">
+                          Open The পাnu Hub
+                        </span>
+                      </div>
+                    </button>
+                  )}
                   {isVaultPinMatch && (
                     <button
                       type="button"
@@ -695,16 +750,6 @@ function DashboardNavbar({
             </div>
           )}
         </div>
-
-        {/* Desktop Music Hub Link */}
-        <Link
-          href="/musics"
-          className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold nav-liquid-glass text-sky-300 hover:text-white border border-sky-500/30 hover:border-sky-400/70 transition cursor-pointer shrink-0"
-          title="Open GaneshSpace Music"
-        >
-          <Disc3 size={14} className="text-sky-400" />
-          <span>Music</span>
-        </Link>
 
         {/* Desktop Unified Media Actions Trigger (Click Only Modal) */}
         <div
@@ -1067,15 +1112,6 @@ function DashboardNavbar({
         >
           {quickActionsOpen ? <X size={15} /> : <SlidersHorizontal size={15} />}
         </button>
-
-        {/* Mobile Music Button */}
-        <Link
-          href="/musics"
-          className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full nav-liquid-glass text-sky-400 hover:text-white border border-sky-500/30 shrink-0"
-          title="GaneshSpace Music"
-        >
-          <Disc3 size={15} />
-        </Link>
 
         {/* Hamburger Menu Trigger */}
         <button

@@ -3,15 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Film, Tv, Bookmark, Disc3 } from 'lucide-react';
+import { Home, Film, Tv, Bookmark, Layers } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
   { label: 'Home', href: '/', icon: Home, match: (p) => p === '/' },
   { label: 'Movies', href: '/movies', icon: Film, match: (p) => p.startsWith('/movies') },
   { label: 'Animes', href: '/animes', icon: Tv, match: (p) => p.startsWith('/animes') || p.startsWith('/anime') },
+  { label: 'Web Series', href: '/webseries', icon: Layers, match: (p) => p.startsWith('/webseries') || p.startsWith('/web-series') },
   { label: 'Watchlist', href: '/watchlist', icon: Bookmark, match: (p) => p.startsWith('/watchlist') },
-  { label: 'Music', href: '/musics', icon: Disc3, match: (p) => p.startsWith('/musics') },
 ];
 
 export default function MobileBottomNav() {
@@ -41,12 +41,16 @@ export default function MobileBottomNav() {
     };
   }, []);
 
-  // Hide during initial auth/boot loading, Ask AI modal open, inside /musics pages, or immersive full-screen routes
+  // Hide during initial auth/boot loading, Ask AI modal open, adult/eporner routes, or immersive full-screen routes
   if (
     loading ||
     aiModalOpen ||
-    pathname.startsWith('/musics') ||
-    pathname.startsWith('/music') ||
+    pathname.startsWith('/gs-eporner') ||
+    pathname.startsWith('/eporner-') ||
+    pathname.startsWith('/pornstars') ||
+    pathname.startsWith('/saved') ||
+    pathname.startsWith('/history') ||
+    pathname.startsWith('/adult-') ||
     pathname.startsWith('/player') ||
     pathname.startsWith('/reader') ||
     pathname.startsWith('/audio-player')
