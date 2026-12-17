@@ -113,15 +113,24 @@ function CleanPlaylistCard({ item }) {
 
   const title = item.title || item.name || 'Untitled';
   const image = item.image || item.coverImage || '';
+  const rawCount = Number(
+    item.songCount ??
+      item.trackCount ??
+      item.songsCount ??
+      (Array.isArray(item.tracks) ? item.tracks.length : 0) ??
+      0
+  );
+  const subtitleCountMatch =
+    rawCount > 0 ? null : String(item.subtitle || '').match(/(\d+)\s*(?:songs?|tracks?)/i);
+  const songCount = rawCount > 0 ? rawCount : subtitleCountMatch ? Number(subtitleCountMatch[1]) : 0;
+
   const subtitle =
     item.subtitle ||
-    (item.songCount
-      ? `${item.songCount} Tracks`
-      : item.tracks?.length
-        ? `${item.tracks.length} Tracks`
-        : item.year
-          ? `${item.year}`
-          : '') ||
+    (songCount > 0
+      ? `${songCount} Tracks`
+      : item.year
+        ? `${item.year}`
+        : '') ||
     (isAlbum ? 'Album' : 'Curated Playlist');
 
   return (
@@ -132,6 +141,11 @@ function CleanPlaylistCard({ item }) {
       className="group relative flex flex-col w-[148px] sm:w-[172px] shrink-0 cursor-pointer select-none"
     >
       <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-white/[0.04] mb-2">
+        {songCount > 0 && (
+          <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[10px] font-bold text-white leading-tight pointer-events-none">
+            {songCount} {songCount === 1 ? 'Song' : 'Songs'}
+          </span>
+        )}
         {image ? (
           <img
             src={image}
