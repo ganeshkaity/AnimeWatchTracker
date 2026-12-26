@@ -1,49 +1,248 @@
 rules_version = '2';
 
+// Unified Firestore Security Rules for all 3 projects sharing this Firebase project:
+//   1. watchanime (GaneshSpace Anime / Movies / Series / Manga / Audio / Notes)
+//   2. GaneshSpace-Musics (Web)
+//   3. GaneshSpace-Musics-Capacitor (Android / Capacitor)
+//
+// Deploy from watchanime root with:
+//   firebase deploy --only firestore:rules
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Existing GaneshSpace user documents & personal media subcollections
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      // GaneshSpace Music personal subcollections
+    // ── Shared Helper Functions ──────────────────────────────────────────────
+    function watchanimeOwnerUid() {
+      return 'myjsqwvDn5bugIr8W8oRiAtjpRJ3';
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isWatchAnimeOwner() {
+      return isSignedIn() && request.auth.uid == watchanimeOwnerUid();
+    }
+
+    function waPermPath() {
+      return /databases/$(database)/documents/watchanimePermissions/$(request.auth.uid);
+    }
+
+    function hasWaPerm() {
+      return isSignedIn() && exists(waPermPath());
+    }
+
+    function waPermData() {
+      return get(waPermPath()).data;
+    }
+
+    function isWatchAnimeApproved() {
+      return isWatchAnimeOwner()
+        || (hasWaPerm() && waPermData().status == 'approved');
+    }
+
+    function isWatchAnimeAdmin() {
+      return isWatchAnimeOwner()
+        || (hasWaPerm()
+          && waPermData().status == 'approved'
+          && waPermData().isAdmin == true);
+    }
+
+    function isWatchAnimeWriter() {
+      return isWatchAnimeOwner()
+        || isWatchAnimeAdmin()
+        || (hasWaPerm()
+          && waPermData().status == 'approved'
+          && waPermData().canWrite == true);
+    }
+
+    function canReadWatchAnimeCatalog(userId) {
+      return isSelf(userId) || userId == watchanimeOwnerUid();
+    }
+
+    function canWriteWatchAnimeCatalog(userId) {
+      return isSelf(userId)
+        || (userId == watchanimeOwnerUid() && isWatchAnimeWriter());
+    }
+
+    // Prevent Musics/WatchAnime clients from self-assigning admin/role/banned fields
+    function hasNoRestrictedUserFieldsOnCreate() {
+      return !('isAdmin' in request.resource.data && request.resource.data.isAdmin == true)
+        && !('role' in request.resource.data && request.resource.data.role == 'admin')
+        && !('banned' in request.resource.data && request.resource.data.banned == true);
+    }
+
+    function doesNotMutateRestrictedUserFields() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['isAdmin', 'role', 'banned']);
+    }
+
+    function isValidPrivacyConcernCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'name', 'email', 'category', 'subject', 'message',
+          'sourcePage', 'uid', 'referenceId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && d.email is string && d.email.size() >= 5 && d.email.size() <= 200
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 80
+        && d.subject is string && d.subject.size() >= 1 && d.subject.size() <= 200
+        && d.message is string && d.message.size() >= 10 && d.message.size() <= 5000
+        && d.sourcePage is string && d.sourcePage.size() <= 200
+        && d.referenceId is string && d.referenceId.size() >= 4 && d.referenceId.size() <= 64
+        && d.status == 'open'
+        && d.createdAt is string && d.updatedAt is string
+        && (d.uid == null || (isSignedIn() && d.uid == request.auth.uid));
+    }
+
+    // ── Users Root Document (Shared by all 3 projects) ───────────────────────
+    // Note: watchanime AuthContext reads users/{OWNER_UID} for vlcPath/defaultPlayer.
+    // All other user profiles remain strictly private to the owning user.
+    // Privilege fields (isAdmin, role, banned) can only be changed by Admin Service Account.
+    match /users/{userId} {
+      allow read: if isSelf(userId) || userId == watchanimeOwnerUid();
+
+      allow create: if isSelf(userId) && hasNoRestrictedUserFieldsOnCreate();
+
+      allow update: if (
+          isSelf(userId)
+          || (userId == watchanimeOwnerUid() && isWatchAnimeWriter())
+        ) && doesNotMutateRestrictedUserFields();
+
+      // Allow users to delete their own profile (used by account deletion in Musics),
+      // while blocking banned accounts from self-deleting to reset status.
+      allow delete: if isSelf(userId) && resource.data.get('banned', false) != true;
+
+      // ── GaneshSpace-Musics & GaneshSpace-Musics-Capacitor Subcollections ───
       match /musicFavorites/{songId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSelf(userId);
       }
 
       match /musicPlaylists/{playlistId} {
-        allow read: if (request.auth != null && request.auth.uid == userId)
-          || resource.data.isPublic == true;
-        allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+        allow read: if isSelf(userId) || resource.data.isPublic == true;
+        allow create, update, delete: if isSelf(userId);
       }
 
       match /musicRecentlyPlayed/{songId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSelf(userId);
       }
 
       match /musicRecentPlaylists/{playlistId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSelf(userId);
       }
 
       match /musicFollowedArtists/{artistId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSelf(userId);
       }
 
       match /musicSettings/{docId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSelf(userId);
+      }
+
+      // ── WatchAnime Public-Browse / RBAC-Write Library Subcollections ───────
+      match /anime/{animeId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+
+        match /episodes/{episodeId} {
+          allow read: if canReadWatchAnimeCatalog(userId);
+          allow write: if canWriteWatchAnimeCatalog(userId);
+        }
+      }
+
+      match /movies/{movieId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      match /movieGroups/{groupId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      match /webseries/{seriesId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+
+        match /episodes/{episodeId} {
+          allow read: if canReadWatchAnimeCatalog(userId);
+          allow write: if canWriteWatchAnimeCatalog(userId);
+        }
+      }
+
+      match /watchlist/{itemId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      match /mangas/{mangaId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+
+        match /chapters/{chapterId} {
+          allow read: if canReadWatchAnimeCatalog(userId);
+          allow write: if canWriteWatchAnimeCatalog(userId);
+        }
+
+        match /progress/{progressId} {
+          allow read: if canReadWatchAnimeCatalog(userId);
+          allow write: if canWriteWatchAnimeCatalog(userId);
+        }
+      }
+
+      match /audioStories/{storyId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+
+        match /tracks/{trackId} {
+          allow read: if canReadWatchAnimeCatalog(userId);
+          allow write: if canWriteWatchAnimeCatalog(userId);
+        }
+      }
+
+      match /notes/{noteId} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      match /weeklySchedule/{dateKey} {
+        allow read: if canReadWatchAnimeCatalog(userId);
+        allow write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      // ── WatchAnime Private / Sensitive User Subcollections ─────────────────
+      // Secret Vault PIN & hidden item list — NEVER publicly readable.
+      match /settings/{docId} {
+        allow read, write: if canWriteWatchAnimeCatalog(userId);
+      }
+
+      // AI Assistant conversation history — approved users/owner only.
+      match /aiConversations/{convId} {
+        allow read, write: if isSelf(userId)
+          || (userId == watchanimeOwnerUid() && isWatchAnimeApproved());
+      }
+
+      // Push tokens (FCM) — approved devices may register/update; only self/admin may read/delete.
+      match /pushTokens/{tokenId} {
+        allow read, delete: if isSelf(userId)
+          || (userId == watchanimeOwnerUid() && isWatchAnimeAdmin());
+        allow create, update: if isSelf(userId)
+          || (userId == watchanimeOwnerUid() && isWatchAnimeApproved());
+      }
+
+      // Eporner / Adult Hub history, saved & searches — strictly server-side Service Account only.
+      match /eporner/{docId} {
+        allow read, write: if false;
       }
     }
 
-    // Shared Music Catalog & Trusted Server-Side Analytics
-    // Clients can read metadata & weekly/daily charts, but ONLY trusted backend Service Account
-    // credentials (/api/music/stats) may create or increment play counts and weekly stats.
+    // ── Shared Music Catalog & Trusted Server-Side Analytics ─────────────────
     match /musicMetadata/{songId} {
       allow read: if true;
-      allow write: if false;
-    }
-
-    match /musicPlayEvents/{eventId} {
-      allow read: if false;
       allow write: if false;
     }
 
@@ -57,32 +256,53 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // WatchAnime RBAC Permissions & Audit Logs
-    // Managed strictly by trusted backend Admin APIs using Firebase Service Account.
-    // Users may read only their own permission document; no direct client writes allowed.
+    match /musicPlayEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // ── Musics & Capacitor Server-Only Collections ───────────────────────────
+    match /fcmNotificationTokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /authEmailOtps/{emailKey} {
+      allow read, write: if false;
+    }
+
+    match /appSettings/{docId} {
+      allow read, write: if false;
+    }
+
+    match /systemConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    // Privacy & support concerns (ConcernForm client fallback when Admin SDK unavailable).
+    // Strictly write-once create with validated schema; read/update/delete only via Admin API.
+    match /privacyConcerns/{concernId} {
+      allow read, update, delete: if false;
+      allow create: if isValidPrivacyConcernCreate();
+    }
+
+    // ── WatchAnime Shared Cache, RBAC Permissions & Audit Logs ───────────────
+    match /system_cache/{docId} {
+      allow read: if true;
+      allow write: if isWatchAnimeWriter();
+    }
+
     match /watchanimePermissions/{userId} {
-      allow read: if request.auth != null && (
-        request.auth.uid == userId
-        || request.auth.uid == 'myjsqwvDn5bugIr8W8oRiAtjpRJ3'
-        || (
-          exists(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid))
-          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.status == 'approved'
-          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.isAdmin == true
-        )
-      );
+      allow read: if isSelf(userId) || isWatchAnimeAdmin();
       allow write: if false;
     }
 
     match /watchanimeAuditLogs/{logId} {
-      allow read: if request.auth != null && (
-        request.auth.uid == 'myjsqwvDn5bugIr8W8oRiAtjpRJ3'
-        || (
-          exists(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid))
-          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.status == 'approved'
-          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.isAdmin == true
-        )
-      );
+      allow read: if isWatchAnimeAdmin();
       allow write: if false;
+    }
+
+    // ── Default Deny-All Catch-All ───────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
