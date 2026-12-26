@@ -3,10 +3,14 @@ import fs from 'fs';
 import path from 'path';
 import { NextResponse } from 'next/server';
 import { resolveMedia, getMediaCorsHeaders } from '../../../lib/mediaRegistry';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request, { params }) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true, headers: getMediaCorsHeaders() });
+  if (__authErr) return __authErr;
+
   try {
     const mediaId = params?.mediaId;
     const { searchParams } = new URL(request.url);
@@ -211,6 +215,9 @@ export async function GET(request, { params }) {
 }
 
 export async function HEAD(request, { params }) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true, headers: getMediaCorsHeaders() });
+  if (__authErr) return __authErr;
+
   try {
     const mediaId = params?.mediaId;
     const resolved = resolveMedia(mediaId);

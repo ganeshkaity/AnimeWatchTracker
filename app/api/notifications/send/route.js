@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 /**
  * app/api/notifications/send/route.js
@@ -114,6 +115,9 @@ function parseServiceAccount() {
 }
 
 export async function POST(req) {
+  const { errorResponse: __authErr } = await requireAccess(req, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await req.json();
     const {

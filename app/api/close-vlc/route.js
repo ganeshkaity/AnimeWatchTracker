@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
+export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     if (global.vlcProcess) {
       try {

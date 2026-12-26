@@ -1,15 +1,33 @@
 # Project Structure
 
 ```
+watchanime/
 ├── app
 │   ├── [slug]
+│   │   └── page.js
+│   ├── adult-content
+│   │   └── page.js
+│   ├── adult-details
+│   │   └── page.js
+│   ├── adult-results
 │   │   └── page.js
 │   ├── anime
 │   │   └── [slug]
 │   │       └── page.js
+│   ├── anime-image-search
+│   │   └── page.js
 │   ├── animes
 │   │   └── page.js
 │   ├── api
+│   │   ├── adult
+│   │   │   ├── details
+│   │   │   │   └── route.js
+│   │   │   ├── file-download
+│   │   │   │   └── route.js
+│   │   │   ├── preview
+│   │   │   │   └── route.js
+│   │   │   └── search
+│   │   │       └── route.js
 │   │   ├── ai
 │   │   │   └── ask
 │   │   │       └── route.js
@@ -30,6 +48,10 @@
 │   │   ├── close-vlc
 │   │   │   └── route.js
 │   │   ├── download-image
+│   │   │   └── route.js
+│   │   ├── eporner
+│   │   │   ├── sync
+│   │   │   │   └── route.js
 │   │   │   └── route.js
 │   │   ├── image
 │   │   │   └── route.js
@@ -72,6 +94,9 @@
 │   │   │   ├── select-file
 │   │   │   │   └── route.js
 │   │   │   └── verify-file
+│   │   │       └── route.js
+│   │   ├── music
+│   │   │   └── home
 │   │   │       └── route.js
 │   │   ├── notifications
 │   │   │   ├── broadcast
@@ -147,6 +172,10 @@
 │   │   └── [slug]
 │   │       └── page.js
 │   ├── components
+│   │   ├── adult
+│   │   │   ├── AdultAgeGate.js
+│   │   │   ├── AdultNavbar.js
+│   │   │   └── AdultVideoCard.js
 │   │   ├── dashboard
 │   │   │   ├── cards
 │   │   │   │   ├── ContinueWatchingCard.js
@@ -158,6 +187,7 @@
 │   │   │   │   ├── DashboardFooter.js
 │   │   │   │   ├── DashboardHero.js
 │   │   │   │   ├── DashboardMobileMenu.js
+│   │   │   │   ├── DashboardMoeCounter.js
 │   │   │   │   ├── DashboardNavbar.js
 │   │   │   │   └── MediaCategoriesBar.js
 │   │   │   ├── modals
@@ -173,6 +203,7 @@
 │   │   │   │   ├── AnimeSection.js
 │   │   │   │   ├── AudioStoriesSection.js
 │   │   │   │   ├── ContinueWatchingSection.js
+│   │   │   │   ├── DashboardMusicDiscoverySections.js
 │   │   │   │   ├── EndlessGenreSections.js
 │   │   │   │   ├── MangaSection.js
 │   │   │   │   ├── MoviesSection.js
@@ -193,6 +224,13 @@
 │   │   │   │   └── TopRatedSkeleton.js
 │   │   │   └── utils
 │   │   │       └── dashboardHelpers.js
+│   │   ├── eporner
+│   │   │   ├── EpornerCarouselSection.js
+│   │   │   ├── EpornerConsentGate.js
+│   │   │   ├── EpornerFilterMenu.js
+│   │   │   ├── EpornerHeader.js
+│   │   │   ├── EpornerTypeIcons.js
+│   │   │   └── EpornerVideoCard.js
 │   │   ├── PDFReader
 │   │   │   ├── AnnotationLayer.jsx
 │   │   │   ├── AnnotationToolbar.jsx
@@ -218,6 +256,7 @@
 │   │   ├── AddWatchlistModal.js
 │   │   ├── AddWebseriesModal.js
 │   │   ├── AnimeCoverSearch.js
+│   │   ├── AotQuoteFooter.js
 │   │   ├── AskAiWidget.js
 │   │   ├── AssignEpisodesModal.js
 │   │   ├── AutoPushPrompt.js
@@ -245,17 +284,44 @@
 │   │   └── OfflineContext.js
 │   ├── create-group
 │   │   └── page.js
+│   ├── eporner-category
+│   │   └── page.js
+│   ├── eporner-search
+│   │   └── page.js
 │   ├── genres
 │   │   └── page.js
 │   ├── group
 │   │   ├── [group_name_slug]
 │   │   │   └── page.js
 │   │   └── page.js
+│   ├── gs-eporner
+│   │   ├── watch
+│   │   │   └── [id]
+│   │   │       └── page.js
+│   │   └── page.js
 │   ├── health
 │   │   └── route.js
+│   ├── history
+│   │   └── page.js
+│   ├── hooks
 │   ├── languages
 │   │   └── page.js
 │   ├── lib
+│   │   ├── adult
+│   │   │   └── rapidApiClient.js
+│   │   ├── eporner
+│   │   │   ├── epornerDbSync.js
+│   │   │   └── epornerStore.js
+│   │   ├── music
+│   │   │   ├── providers
+│   │   │   │   ├── desEcb.js
+│   │   │   │   ├── itunes.js
+│   │   │   │   ├── jiosaavn.js
+│   │   │   │   └── lyrics.js
+│   │   │   ├── cache.js
+│   │   │   ├── firebaseAdmin.js
+│   │   │   ├── matchers.js
+│   │   │   └── musicService.js
 │   │   ├── fanartUtils.js
 │   │   ├── mediaRegistry.js
 │   │   └── youtubeCacheManager.js
@@ -302,6 +368,8 @@
 │   │   └── [playerType]
 │   │       └── [slug]
 │   │           └── page.js
+│   ├── pornstars
+│   │   └── page.js
 │   ├── reader
 │   │   └── [slug]
 │   │       └── page.js
@@ -309,10 +377,14 @@
 │   │   └── page.js
 │   ├── results
 │   │   └── page.js
+│   ├── saved
+│   │   └── page.js
 │   ├── schedule
 │   │   └── page.js
 │   ├── stream
 │   │   └── page.js
+│   ├── types
+│   │   └── music.js
 │   ├── utils
 │   │   ├── achievements.js
 │   │   ├── ageRatingUtils.js
@@ -370,6 +442,7 @@
 │   └── sw.js
 ├── cookies.txt
 ├── firestore.db
+├── firestore.rules
 ├── main.js
 ├── next.config.mjs
 ├── package-lock.json

@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { registerMediaFile, getMediaCorsHeaders } from '../../../lib/mediaRegistry';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true, headers: getMediaCorsHeaders() });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json();
     const { animeId, episodeId, filePath, fileName } = body || {};

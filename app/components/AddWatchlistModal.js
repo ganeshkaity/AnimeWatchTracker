@@ -64,7 +64,7 @@ export default function AddWatchlistModal({
   initialSearch = '',
   initialType = 'movie',
 }) {
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const [contentType, setContentType] = useState('movie');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -382,6 +382,8 @@ export default function AddWatchlistModal({
 
   // ── 3. Submit Watchlist Item ──────────────────────────────────────────────
   const handleSubmit = async (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!requireWrite('add to watchlist')) return;
     e.preventDefault();
     if (!title.trim()) {
       alert('Please enter a title for this media.');

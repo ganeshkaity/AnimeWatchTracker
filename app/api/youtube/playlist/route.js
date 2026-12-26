@@ -3,6 +3,7 @@ import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 const execFileAsync = promisify(execFile);
 
@@ -20,6 +21,9 @@ function formatDuration(seconds) {
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json().catch(() => ({}));
     const { url } = body;

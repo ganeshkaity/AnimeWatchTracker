@@ -5,10 +5,14 @@ import {
   stopHostSession,
   revokeDevice,
 } from '../store';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const session = getHostSession();
     return NextResponse.json({
@@ -23,6 +27,9 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json().catch(() => ({}));
     const { action, hostIp, port, deviceId } = body;

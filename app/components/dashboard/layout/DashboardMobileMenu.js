@@ -6,10 +6,13 @@ import {
   SlidersHorizontal, X, Bookmark, Tv, Film, Headphones,
   BookOpen, Sparkles, Play, StickyNote,
   Compass, Settings, Plus, WifiOff, Wifi, RefreshCw,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon,
+  LogOut, ShieldCheck, User
 } from 'lucide-react';
 import { GENRES_LIST } from '../utils/dashboardHelpers';
 import { getLocalMovieGroups } from '../../../utils/localStore';
+import { useAuth } from '../../../context/AuthContext';
+import { getAccessStatusLabel } from '../../../lib/auth/authClient';
 
 export default function DashboardMobileMenu({
   mobileMenuOpen,
@@ -28,6 +31,8 @@ export default function DashboardMobileMenu({
   isSyncing,
 }) {
   const router = useRouter();
+  const { authUser, isApproved, isAdmin, isOwner, accessStatus, requireWrite, signOutUser } = useAuth();
+  const canShowMediaActions = Boolean(authUser && isApproved);
   const [movieGroups, setMovieGroups] = useState(() => (typeof window !== 'undefined' ? getLocalMovieGroups() || [] : []));
 
   useEffect(() => {
@@ -84,6 +89,80 @@ export default function DashboardMobileMenu({
 
             {/* Scrollable Content inside Side Panel */}
             <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-6">
+
+              {/* 0. Account & Admin Access */}
+              <div className="border-b border-white/10 pb-4 space-y-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <User size={13} /> Account &amp; Access
+                </span>
+                {!authUser ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="h-9 rounded-[4px] bg-[#7c5cff] hover:bg-[#6b4bf5] text-xs font-semibold text-white flex items-center justify-center transition-colors"
+                    >
+                      Sign In
+                    </Link>
+                    <Link
+                      href="/signup"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="h-9 rounded-[4px] border border-white/20 hover:border-white/40 text-xs font-medium text-white flex items-center justify-center transition-colors"
+                    >
+                      Sign Up
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="text-xs">
+                      <p className="font-semibold text-white truncate">{authUser.displayName || 'Account'}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{authUser.email}</p>
+                      <p className={`text-[10px] font-semibold uppercase tracking-wider mt-0.5 ${
+                        isAdmin ? 'text-[#7c5cff]' : accessStatus === 'approved' ? 'text-emerald-400' : accessStatus === 'rejected' ? 'text-rose-400' : 'text-amber-400'
+                      }`}>
+                        {isOwner ? 'Primary Owner' : isAdmin ? 'Administrator' : getAccessStatusLabel(accessStatus)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {isAdmin && (
+                        <>
+                          <Link
+                            href="/admin"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[#7c5cff] text-[11px] font-semibold text-white"
+                          >
+                            <ShieldCheck size={12} /> Admin Panel
+                          </Link>
+                          <Link
+                            href="/admin/permissions"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-white/20 text-[11px] font-medium text-white"
+                          >
+                            <Lock size={12} /> Permissions
+                          </Link>
+                        </>
+                      )}
+                      <Link
+                        href="/pending"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-white/15 text-[11px] font-medium text-slate-300"
+                      >
+                        Status
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setMobileMenuOpen(false);
+                          await signOutUser();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-rose-500/35 text-[11px] font-medium text-rose-300 cursor-pointer"
+                      >
+                        <LogOut size={12} /> Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* 1. Genre Filter Section: clicking opens Results page with ?genre= */}
               <div className="space-y-2.5">
@@ -312,7 +391,8 @@ export default function DashboardMobileMenu({
                 </nav>
               </div>
 
-              {/* 3. Fast Media Actions */}
+              {/* 3. Fast Media Actions (hidden when signed out or unapproved) */}
+              {canShowMediaActions && (
               <div className="space-y-2.5">
                 <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                   <Settings size={14} /> Quick Track & Actions
@@ -321,7 +401,7 @@ export default function DashboardMobileMenu({
                 <div className="grid grid-cols-1 gap-2">
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowAddModal(true); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('add an anime')) setShowAddModal(true); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold btn-accent flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Plus size={15} /> Track Anime Folder
@@ -329,7 +409,7 @@ export default function DashboardMobileMenu({
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowAddMovieModal(true); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a movie')) setShowAddMovieModal(true); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-600 text-black flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <Film size={15} /> Track Movie File
@@ -337,7 +417,7 @@ export default function DashboardMobileMenu({
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowAddWebseriesModal(true); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a web series')) setShowAddWebseriesModal(true); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-blue-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <Tv size={15} /> Track Web-series Folder
@@ -345,7 +425,7 @@ export default function DashboardMobileMenu({
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowAddMangaModal(true); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a manga')) setShowAddMangaModal(true); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <BookOpen size={15} /> Track Manga Folder
@@ -353,7 +433,7 @@ export default function DashboardMobileMenu({
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowAddAudioStoryModal(true); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('add an audio story')) setShowAddAudioStoryModal(true); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-purple-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <Headphones size={15} /> Track Audio Folder
@@ -361,7 +441,7 @@ export default function DashboardMobileMenu({
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); router.push('/create-group'); }}
+                    onClick={() => { setMobileMenuOpen(false); if (requireWrite('create a movie group')) router.push('/create-group'); }}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <FolderPlus size={15} /> Create Movie Group
@@ -400,6 +480,7 @@ export default function DashboardMobileMenu({
                   </button>
                 </div>
               </div>
+              )}
 
               {/* 4. Network Status Card */}
               <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs space-y-1.5">

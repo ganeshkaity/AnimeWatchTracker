@@ -107,7 +107,7 @@ const getAnimeInitialScreenCount = () => {
 
 export default function AnimesLibrary() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const { isOffline } = useOffline();
 
   const [animes, setAnimes] = useState(() => {
@@ -279,6 +279,7 @@ export default function AnimesLibrary() {
 
   // Handle Delete Anime
   const handleDeleteAnime = async (animeItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete an anime')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -308,6 +309,7 @@ export default function AnimesLibrary() {
 
   // Toggle Anime Completed / Incomplete
   const handleToggleAnimeComplete = async (animeItem) => {
+    if (!requireWrite('update anime status')) return;
     if (!animeItem) return;
     const currentPct = getAnimeProgressPercent(animeItem);
     const shouldMarkComplete = currentPct < 100;
@@ -473,6 +475,7 @@ export default function AnimesLibrary() {
   };
 
   const handleSaveEdit = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('edit an anime')) return;
     e.preventDefault();
     if (!editingAnime) return;
 

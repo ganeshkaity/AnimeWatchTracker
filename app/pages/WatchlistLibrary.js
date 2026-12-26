@@ -71,7 +71,7 @@ const SORT_OPTIONS = [
 
 export default function WatchlistLibrary() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
 
   const [watchlist, setWatchlist] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -226,6 +226,7 @@ export default function WatchlistLibrary() {
 
   // Add Item Handler
   const handleAddWatchlist = (newItem) => {
+    if (!requireWrite('add to watchlist')) return;
     setWatchlist(prev => [newItem, ...prev.filter(i => i.id !== newItem.id)]);
     upsertLocalWatchlist(newItem);
     if (db) {
@@ -238,6 +239,7 @@ export default function WatchlistLibrary() {
 
   // Save Edit Handler
   const handleSaveEdit = (updatedItem) => {
+    if (!requireWrite('edit watchlist item')) return;
     setWatchlist(prev => prev.map(i => i.id === updatedItem.id ? updatedItem : i));
     upsertLocalWatchlist(updatedItem);
     if (db) {
@@ -250,6 +252,7 @@ export default function WatchlistLibrary() {
 
   // Delete Handler
   const handleDeleteItem = async (itemId) => {
+    if (!requireWrite('delete watchlist item')) return;
     setWatchlist(prev => prev.filter(i => i.id !== itemId));
     deleteLocalWatchlist(itemId);
     setDeleteConfirmItem(null);
@@ -265,6 +268,7 @@ export default function WatchlistLibrary() {
 
   // Toggle Status (Plan to Watch <-> Completed)
   const handleToggleStatus = (item) => {
+    if (!requireWrite('update watchlist status')) return;
     const newStatus = item.status === 'Completed' ? 'Plan to Watch' : 'Completed';
     const updated = { ...item, status: newStatus, updatedAt: new Date().toISOString() };
     handleSaveEdit(updated);

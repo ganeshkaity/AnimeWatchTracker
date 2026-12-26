@@ -9,6 +9,7 @@ import MediaServerPlayerContainer from '../../../pages/MediaServerPlayerContaine
 import { Loader2 } from 'lucide-react';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../../firebase';
+import AccessRouteGuard from '../../../components/auth/AccessRouteGuard';
 
 export default function PlayerPage() {
   const params = useParams();
@@ -179,24 +180,26 @@ export default function PlayerPage() {
   const useYoutubePlayer = playerType === 'youtube' || playerType === 'ytdlp' || playerType === 'yt-dlp' || Boolean(resolvedEpisode?.isYouTube || resolvedEpisode?.youtubeId);
 
   return (
-    <div className="min-h-screen bg-black text-white">
-      {useYoutubePlayer ? (
-        <YoutubePlayerContainer
-          animeId={animeId}
-          episodeId={currentEpisodeId}
-          episodes={episodes}
-          onBack={handleBack}
-        />
-      ) : (
-        <MediaServerPlayerContainer
-          animeId={animeId}
-          episodeId={currentEpisodeId}
-          episodes={episodes}
-          onBack={handleBack}
-          initialSpeed={speedParam ? parseFloat(speedParam) : 1}
-          initialVolume={volumeParam ? parseFloat(volumeParam) / 100 : 1}
-        />
-      )}
-    </div>
+    <AccessRouteGuard require="watch" actionLabel="watch videos or open the player">
+      <div className="min-h-screen bg-black text-white">
+        {useYoutubePlayer ? (
+          <YoutubePlayerContainer
+            animeId={animeId}
+            episodeId={currentEpisodeId}
+            episodes={episodes}
+            onBack={handleBack}
+          />
+        ) : (
+          <MediaServerPlayerContainer
+            animeId={animeId}
+            episodeId={currentEpisodeId}
+            episodes={episodes}
+            onBack={handleBack}
+            initialSpeed={speedParam ? parseFloat(speedParam) : 1}
+            initialVolume={volumeParam ? parseFloat(volumeParam) / 100 : 1}
+          />
+        )}
+      </div>
+    </AccessRouteGuard>
   );
 }

@@ -32,7 +32,7 @@ const stripHtml = (html) => {
 };
 
 export default function NotesPage() {
-  const { currentUser, loading: authLoading } = useAuth();
+  const { currentUser, loading: authLoading, requireWrite } = useAuth();
   const { isOffline } = useOffline();
   const router = useRouter();
 
@@ -87,6 +87,7 @@ export default function NotesPage() {
 
   // Create Note — local first, Firestore if online
   const handleCreateNote = async () => {
+    if (!requireWrite('create a note')) return;
     if (!currentUser) return;
     const noteId = `note_${Date.now()}`;
     const noteData = {
@@ -130,6 +131,7 @@ export default function NotesPage() {
 
   // Toggle Star Status — local first
   const handleToggleStar = async (note, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update a note')) return;
     e.stopPropagation();
     e.preventDefault();
     const targetUserId = note.userId || currentUser.uid;
@@ -149,6 +151,7 @@ export default function NotesPage() {
 
   // Toggle Important Status — local first
   const handleToggleImportant = async (note, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update a note')) return;
     e.stopPropagation();
     e.preventDefault();
     const targetUserId = note.userId || currentUser.uid;
@@ -168,6 +171,7 @@ export default function NotesPage() {
 
   // Delete Note — local first
   const handleDeleteNote = async (noteId, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete a note')) return;
     e.stopPropagation();
     e.preventDefault();
     if (!confirm('Are you sure you want to delete this note? This action cannot be undone.')) return;

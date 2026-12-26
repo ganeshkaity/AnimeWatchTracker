@@ -16,10 +16,11 @@ import { useAuth } from '../context/AuthContext';
  * registration without displaying any in-app modal popup inside the web UI.
  */
 export default function AutoPushPrompt() {
-  const { currentUser } = useAuth();
+  const { currentUser, isApproved } = useAuth();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (!isApproved) return;
     if (!isPushSupported()) return;
 
     const currentPermission = getNotificationPermission();
@@ -66,7 +67,7 @@ export default function AutoPushPrompt() {
       clearTimeout(initialTimer);
       window.removeEventListener('pointerdown', handleFirstGesture);
     };
-  }, [currentUser?.uid]);
+  }, [currentUser?.uid, isApproved]);
 
   return null;
 }

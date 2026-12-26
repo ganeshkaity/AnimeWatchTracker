@@ -99,7 +99,7 @@ export function naturalChapterSort(a, b, ascending = true) {
 
 export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite, requireWatch } = useAuth();
   const { isOffline } = useOffline();
 
   const [manga, setManga] = useState(null);
@@ -382,6 +382,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // Handle open chapter in reader
   const handleOpenChapter = (chapter) => {
+    if (!requireWatch('read this chapter')) return;
     if (manga) {
       const updated = {
         ...manga,
@@ -401,6 +402,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // ── Rescan Folder & Compute Diff for Preview & Consent ──────────────────────────
   const handleRescanFolder = async () => {
+    if (!requireWrite('rescan manga folder')) return;
     if (!manga?.folderPath) return;
     setRescanStatus('scanning');
     setRescanMessage('Scanning folder for PDF chapters and library differences...');
@@ -759,6 +761,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // ── Ratings Handlers ───────────────────────────────────────────────────────
   const handleSaveRating = async (newRating) => {
+    if (!requireWrite('update rating')) return;
     if (!manga || !mangaId) return;
     const ratingStr = parseFloat(newRating).toFixed(1);
     const updated = { ...manga, rating: ratingStr, userRating: ratingStr, isManualRating: true, updatedAt: new Date().toISOString() };
@@ -929,6 +932,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   };
 
   const handleCreateSubfolder = async () => {
+    if (!requireWrite('create a subfolder')) return;
     if (!fmNewFolderName.trim() || !fmCurrentPath) return;
     const folderName = fmNewFolderName.trim();
     const cleanCurrent = fmCurrentPath.replace(/\\/g, '/').replace(/\/$/, '');
@@ -966,6 +970,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   };
 
   const handleAddManualFile = async () => {
+    if (!requireWrite('add a chapter file')) return;
     if (!fmNewFileName.trim() || !fmCurrentPath) return;
     const fileName = fmNewFileName.trim().endsWith('.pdf') ? fmNewFileName.trim() : `${fmNewFileName.trim()}.pdf`;
     const cleanCurrent = fmCurrentPath.replace(/\\/g, '/').replace(/\/$/, '');
@@ -1086,6 +1091,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   };
 
   const handleDeleteItem = async (item) => {
+    if (!requireWrite('delete this item')) return;
     if (!confirm(`Are you sure you want to remove "${item.name}" from your manga library?`)) return;
     try {
       setFmLoading(true);
@@ -1415,6 +1421,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   };
 
   const handleSaveEdit = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('edit manga details')) return;
     if (e) e.preventDefault();
     if (!editTitle.trim()) return;
 
@@ -1459,6 +1466,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // Save Note
   const handleSaveNote = () => {
+    if (!requireWrite('save chapter note')) return;
     if (!editingChapter) return;
     const updated = chapters.map((c) => (c.id === editingChapter.id ? { ...c, note: noteText } : c));
     setChapters(updated);
@@ -1469,6 +1477,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // ── Toggle Individual Chapter Completed / Unwatched ───────────────────────
   const handleToggleChapterComplete = async (chapter) => {
+    if (!requireWrite('update chapter read status')) return;
     const docId = chapter.id || `manga_${mangaId}_${encodeURIComponent(chapter.name || chapter.fileName || '')}`;
     const currentlyRead = Boolean(chapter.isWatched || chapter.isRead || (chapter.progress && chapter.progress >= 95));
     const willBeRead = !currentlyRead;
@@ -1587,6 +1596,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
 
   // ── Mark Entire Manga Complete (or Unread) ─────────────────────────────────
   const handleMarkEntireMangaComplete = async (shouldComplete = true) => {
+    if (!requireWrite('update manga status')) return;
     if (!chapters || chapters.length === 0) {
       setShowMarkAllModal(false);
       return;

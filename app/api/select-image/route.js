@@ -1,9 +1,13 @@
 import { execSync } from 'child_process';
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     // PowerShell script that opens a native Windows OpenFileDialog for images
     // Uses -STA and a TopMost owner form to ensure the dialog appears in the foreground

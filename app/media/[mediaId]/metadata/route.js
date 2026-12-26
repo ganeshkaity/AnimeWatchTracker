@@ -2,10 +2,14 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 import { NextResponse } from 'next/server';
 import { resolveMedia, getMediaCorsHeaders } from '../../../lib/mediaRegistry';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request, { params }) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true, headers: getMediaCorsHeaders() });
+  if (__authErr) return __authErr;
+
   try {
     const mediaId = params?.mediaId;
     if (!mediaId) {

@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 const IMGBB_API_KEY = process.env.NEXT_SECRET_IMGBB_API_KEY || process.env.IMGBB_API_KEY || 'f836d90a7d863714c3ebfd67412a5cbf';
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   let originalImage = null;
 
   try {

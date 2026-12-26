@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,9 @@ function findVlcPath(customPath) {
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const { filePath, customVlcPath, resumeTime, speed, volume } = await request.json();
     if (!filePath) {

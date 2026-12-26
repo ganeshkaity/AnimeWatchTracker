@@ -155,7 +155,7 @@ function GalleryImageCard({
 
 export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   const router = useRouter();
-  const { currentUser, updateDefaultPlayer } = useAuth();
+  const { currentUser, updateDefaultPlayer, requireWrite, requireWatch } = useAuth();
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -522,6 +522,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
 
   // 1. Play in MediaServerPlayer (Windows Media Streaming web player)
   const playInMediaServer = async () => {
+    if (!requireWatch('watch this movie')) return;
     setShowPlayerModal(false);
     await saveDefaultPlayerIfChecked('mediaserver');
     if (onPlayMovie) {
@@ -533,6 +534,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
 
   // 2. Play in PC's Desktop VLC Player
   const playInVlc = async () => {
+    if (!requireWatch('watch this movie in VLC')) return;
     setShowPlayerModal(false);
     await saveDefaultPlayerIfChecked('vlc');
 
@@ -654,6 +656,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
 
   // Trigger main Play button: uses default preference if set, or opens player modal
   const handleMainPlay = () => {
+    if (!requireWatch('watch this movie')) return;
     if (isYouTubeMovie) {
       router.push(`/player/youtube/${encodeURIComponent(movie.id)}?type=movie`);
       return;
@@ -669,6 +672,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   };
 
   const handleToggleCompleted = () => {
+    if (!requireWrite('update movie status')) return;
     if (!movie) return;
     const isNowCompleted = !movie.watched && movie.watchStatus !== 'Completed';
     const updated = {
@@ -711,6 +715,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   };
 
   const handleDelete = () => {
+    if (!requireWrite('delete this movie')) return;
     if (!movie) return;
     if (!confirm(`Are you sure you want to stop tracking "${movie.title}"?`)) return;
 
@@ -737,6 +742,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   };
 
   const handleSaveEditedMovie = async (updated) => {
+    if (!requireWrite('edit movie details')) return;
     setMovie(updated);
     upsertLocalMovie(updated);
     const targetUserId = getUserId();

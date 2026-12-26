@@ -4,10 +4,14 @@ import {
   registerPairedDevice,
   getHostSession,
 } from '../store';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json().catch(() => ({}));
     const { token, passcode, deviceId, deviceName } = body;

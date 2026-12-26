@@ -1,6 +1,7 @@
 import { spawn, execSync } from 'child_process';
 import fs from 'fs';
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,9 @@ function getSubtitleCodec(filePath, streamIndex) {
 }
 
 export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const { searchParams } = new URL(request.url);
     const filePath = searchParams.get('path');

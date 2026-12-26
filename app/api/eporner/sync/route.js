@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { firestoreGetDoc, firestorePatchDoc } from '../../../lib/music/firebaseAdmin';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,9 @@ function sanitizeUid(raw) {
 }
 
 export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const { searchParams } = new URL(request.url);
     const uid = sanitizeUid(searchParams.get('uid'));
@@ -51,6 +55,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json().catch(() => ({}));
     const uid = sanitizeUid(body.uid);

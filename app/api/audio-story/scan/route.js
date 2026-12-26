@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,6 +107,9 @@ function scanAudioStoryDirSafe(dirPath, maxDepth = 4, currentDepth = 0, filesLis
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     let folderPath = null;
     try {

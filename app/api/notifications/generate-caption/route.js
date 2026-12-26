@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,9 @@ function parseTitleBodyFromRaw(raw, fallbackTitle, fallbackBody) {
 }
 
 export async function POST(req) {
+  const { errorResponse: __authErr } = await requireAccess(req, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey || !apiKey.trim()) {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { callAdultRapidApi } from '../../../lib/adult/rapidApiClient';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,9 @@ const PREVIEW_CACHE = new Map();
 const PREVIEW_TTL_MS = 15 * 60 * 1000;
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json().catch(() => ({}));
     const videoLink = String(body.video_link || '').trim();

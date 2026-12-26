@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getLocalManga, getLocalChapters, setLocalChapters } from '../../utils/localStore';
 import { naturalChapterSort } from '../../pages/MangaDetail';
 import { Loader2 } from 'lucide-react';
+import AccessRouteGuard from '../../components/auth/AccessRouteGuard';
 
 const PDFReader = dynamic(() => import('../../components/PDFReader/PDFReader'), {
   loading: () => (
@@ -153,27 +154,29 @@ export default function ReaderPage() {
   const docId = currentChapter?.id || chapterIdParam || `manga_${mangaId}_${encodeURIComponent(resolvedPath.split(/[\\/]/).pop())}`;
 
   return (
-    <div className="fixed inset-0 bg-[#0d1117] overflow-hidden">
-      <PDFReader
-        key={resolvedPath}
-        sourceUrl={streamUrl}
-        documentId={docId}
-        chapterId={currentChapter?.id || chapterIdParam}
-        mangaId={mangaId}
-        title={resolvedTitle || 'Manga Reader'}
-        chapterTitle={resolvedChapterTitle || currentChapter?.name || currentChapter?.title || ''}
-        defaultReadingMode="vertical"
-        onPrevChapter={prevChapter ? () => handleOpenChapter(prevChapter) : undefined}
-        onNextChapter={nextChapter ? () => handleOpenChapter(nextChapter) : undefined}
-        hasPrevChapter={!!prevChapter}
-        hasNextChapter={!!nextChapter}
-        prevChapterTitle={prevChapter?.name || prevChapter?.title || ''}
-        nextChapterTitle={nextChapter?.name || nextChapter?.title || ''}
-        onBack={() => {
-          if (mangaId) router.push(`/manga/${mangaId}`);
-          else router.push('/');
-        }}
-      />
-    </div>
+    <AccessRouteGuard require="watch" actionLabel="read manga chapters">
+      <div className="fixed inset-0 bg-[#0d1117] overflow-hidden">
+        <PDFReader
+          key={resolvedPath}
+          sourceUrl={streamUrl}
+          documentId={docId}
+          chapterId={currentChapter?.id || chapterIdParam}
+          mangaId={mangaId}
+          title={resolvedTitle || 'Manga Reader'}
+          chapterTitle={resolvedChapterTitle || currentChapter?.name || currentChapter?.title || ''}
+          defaultReadingMode="vertical"
+          onPrevChapter={prevChapter ? () => handleOpenChapter(prevChapter) : undefined}
+          onNextChapter={nextChapter ? () => handleOpenChapter(nextChapter) : undefined}
+          hasPrevChapter={!!prevChapter}
+          hasNextChapter={!!nextChapter}
+          prevChapterTitle={prevChapter?.name || prevChapter?.title || ''}
+          nextChapterTitle={nextChapter?.name || nextChapter?.title || ''}
+          onBack={() => {
+            if (mangaId) router.push(`/manga/${mangaId}`);
+            else router.push('/');
+          }}
+        />
+      </div>
+    </AccessRouteGuard>
   );
 }

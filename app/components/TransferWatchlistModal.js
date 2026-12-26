@@ -37,7 +37,7 @@ export default function TransferWatchlistModal({
   onTransferred,
 }) {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const userId = currentUser?.uid || getUserId();
 
   const [path, setPath] = useState('');
@@ -126,6 +126,7 @@ export default function TransferWatchlistModal({
 
   // ── 2. Transfer Execution ──────────────────────────────────────────────────
   const handleTransfer = async () => {
+    if (!requireWrite('transfer watchlist item to library')) return;
     if (!path.trim()) {
       setErrorMsg('Please specify a local file or folder path on your PC.');
       return;

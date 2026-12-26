@@ -41,10 +41,14 @@ export default function MobileBottomNav() {
     };
   }, []);
 
-  // Hide during initial auth/boot loading, Ask AI modal open, adult/eporner routes, or immersive full-screen routes
+  // Hide during initial auth/boot loading, Ask AI modal open, adult/eporner routes, auth/admin routes, or immersive full-screen routes
   if (
     loading ||
     aiModalOpen ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/pending') ||
+    pathname.startsWith('/admin') ||
     pathname.startsWith('/gs-eporner') ||
     pathname.startsWith('/eporner-') ||
     pathname.startsWith('/pornstars') ||

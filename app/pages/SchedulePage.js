@@ -84,7 +84,7 @@ function getMediaHref(mediaType, mediaId) {
 }
 
 export default function SchedulePage() {
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
   const upcomingDays = useMemo(() => getCurrentWeekDays(), []);
@@ -257,6 +257,7 @@ export default function SchedulePage() {
   };
 
   const handleSaveEdit = () => {
+    if (!requireWrite('edit schedule')) return;
     if (!editingTarget) return;
     const count = Math.max(1, Number(editCount) || 1);
     const perUnit = Math.max(1, Number(editUnitMin) || 1);
@@ -279,16 +280,19 @@ export default function SchedulePage() {
   };
 
   const handleDeleteEntry = (slotId, entryId) => {
+    if (!requireWrite('delete schedule entry')) return;
     const updated = deleteScheduleItem(selectedDay, slotId, entryId, currentUser?.uid);
     setSchedule(updated);
   };
 
   const handleClearSlot = (slotId) => {
+    if (!requireWrite('clear schedule slot')) return;
     const updated = clearScheduleSlot(selectedDay, slotId, currentUser?.uid);
     setSchedule(updated);
   };
 
   const handleClearDay = () => {
+    if (!requireWrite('clear daily schedule')) return;
     const updated = clearScheduleDay(selectedDay, currentUser?.uid);
     setSchedule(updated);
   };

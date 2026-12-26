@@ -46,7 +46,7 @@ const SORT_OPTIONS = [
 
 export default function WebseriesLibrary() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
 
   const [webseriesList, setWebseriesList] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -181,6 +181,7 @@ export default function WebseriesLibrary() {
 
   // Add Item Handler
   const handleAddWebseries = async (newDoc, episodes) => {
+    if (!requireWrite('add a web series')) return;
     setWebseriesList(prev => [newDoc, ...prev.filter(s => s.id !== newDoc.id)]);
     upsertLocalWebseries(newDoc);
     if (episodes && episodes.length > 0) {
@@ -207,6 +208,7 @@ export default function WebseriesLibrary() {
 
   // Save Edit Handler
   const handleSaveEdit = async (updatedDoc, updatedEpisodes = null) => {
+    if (!requireWrite('edit a web series')) return;
     setWebseriesList(prev => prev.map(s => s.id === updatedDoc.id ? updatedDoc : s));
     upsertLocalWebseries(updatedDoc);
     if (updatedEpisodes && updatedEpisodes.length > 0) {
@@ -233,6 +235,7 @@ export default function WebseriesLibrary() {
 
   // Delete Handler
   const handleDeleteSeries = async (sId) => {
+    if (!requireWrite('delete a web series')) return;
     setWebseriesList(prev => prev.filter(s => s.id !== sId));
     deleteLocalWebseries(sId);
     setDeleteConfirmSeries(null);
@@ -248,6 +251,7 @@ export default function WebseriesLibrary() {
 
   // Toggle Status
   const handleToggleStatus = (item) => {
+    if (!requireWrite('update web series status')) return;
     const isCompleted = item.completed || item.watchStatus === 'Completed';
     const newStatus = isCompleted ? 'Plan to Watch' : 'Completed';
     const updated = {

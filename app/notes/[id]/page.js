@@ -23,7 +23,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 const FLAG_TAGS = ['General', 'Review', 'Ideas', 'To-Do', 'Plot Info', 'Anime List', 'Important'];
 
 export default function NoteDetailPage() {
-  const { currentUser, loading: authLoading } = useAuth();
+  const { currentUser, loading: authLoading, canWrite, requireWrite } = useAuth();
   const { isOffline } = useOffline();
   const router = useRouter();
   const params = useParams();
@@ -219,6 +219,7 @@ export default function NoteDetailPage() {
      Helpers
   ───────────────────────────────────────────── */
   const saveImmediately = async (extra = {}) => {
+    if (!canWrite) return;
     if (!noteId) return;
     setSavingState('saving');
     const targetUserId = getUserId();
@@ -267,11 +268,13 @@ export default function NoteDetailPage() {
   const handleContentChange = (v) => setEditContent(v);
 
   const handleToggleStar = async () => {
+    if (!requireWrite('update a note')) return;
     const next = !editStarred;
     setEditStarred(next);
     await saveImmediately({ isStarred: next });
   };
   const handleToggleImportant = async () => {
+    if (!requireWrite('update a note')) return;
     const next = !editImportant;
     setEditImportant(next);
     await saveImmediately({ isImportant: next });
@@ -283,6 +286,7 @@ export default function NoteDetailPage() {
   };
 
   const handleDeleteNote = async () => {
+    if (!requireWrite('delete this note')) return;
     if (!confirm('Delete this note? This cannot be undone.')) return;
     const targetUserId = getUserId();
     deleteLocalNote(noteId);
@@ -640,6 +644,7 @@ export default function NoteDetailPage() {
   };
 
   const handleDeleteImage = () => {
+    if (!requireWrite('modify note images')) return;
     contextMenu?.img?.remove();
     if (editorRef.current) handleContentChange(editorRef.current.innerHTML);
     deselectImage();

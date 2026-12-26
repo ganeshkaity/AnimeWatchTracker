@@ -187,7 +187,7 @@ function GalleryImageCard({
 
 export default function WebseriesDetail({ seriesId, onBack }) {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite, requireWatch } = useAuth();
   const userId = currentUser?.uid || getUserId();
 
   const [series, setSeries] = useState(() => {
@@ -387,6 +387,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
   };
 
   const handleToggleCompleted = async () => {
+    if (!requireWrite('update web series status')) return;
     if (!series) return;
     const isCurrentlyCompleted = Boolean(
       series.watched || series.isWatched || series.watchStatus === 'Completed' || (series.progressPercent && series.progressPercent >= 100)
@@ -745,6 +746,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
   // Launch video player (Media Server Player for local files, YouTube Embed Player for YouTube episodes)
   const handlePlayEpisode = (ep) => {
+    if (!requireWatch('watch this episode')) return;
     if (!ep) return;
     const targetEp = ep.localEp || ep;
     const hasMedia = targetEp.hasLocalFile || !!targetEp.filePath || !!targetEp.isYouTube || !!targetEp.youtubeId || !!targetEp.youtubeUrl;
@@ -777,6 +779,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
   // Custom Episode Assignment Save Handler
   const handleSaveAssignments = async (newAssignMode, updatedEpisodes, isFullSave = false) => {
+    if (!requireWrite('save episode assignments')) return;
     setEpisodes(updatedEpisodes);
     setLocalWebseriesEpisodes(seriesId, updatedEpisodes);
 
@@ -810,6 +813,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
   // Toggle Watched status for an episode
   const handleToggleWatched = async (episode, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update episode status')) return;
     if (e) e.stopPropagation();
     const nextWatched = !episode.isWatched;
     const update = {
@@ -838,6 +842,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
   };
 
   const handleToggleFlag = async (episode, flagName) => {
+    if (!requireWrite('update episode flags')) return;
     const currentFlags = episode.flags || [];
     const nextFlags = currentFlags.includes(flagName)
       ? currentFlags.filter(f => f !== flagName)
@@ -860,6 +865,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
   };
 
   const handleSaveNote = async () => {
+    if (!requireWrite('save episode note')) return;
     if (!editingEpNote) return;
     const epId = editingEpNote.id;
     const update = { ...editingEpNote, note: epNoteText.trim(), updatedAt: new Date().toISOString() };
@@ -1257,6 +1263,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
   // ── 3. DELETE WEBSERIES HANDLER ──────────────────────────────────────────
   const handleDeleteFolderFromDb = async () => {
+    if (!requireWrite('delete this web series')) return;
     try {
       deleteLocalWebseries(seriesId);
       if (db && currentUser) {
@@ -1272,6 +1279,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
   // Save edit callback
   const handleSaveEdit = async (updatedDoc, updatedEpisodes = null) => {
+    if (!requireWrite('edit web series details')) return;
     setSeries(updatedDoc);
     upsertLocalWebseries(updatedDoc);
     if (updatedEpisodes && updatedEpisodes.length > 0) {

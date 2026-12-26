@@ -2,10 +2,14 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { NextResponse } from 'next/server';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     // PowerShell script that opens a native Windows OpenFileDialog for video files
     // Uses -STA and a TopMost owner form to ensure dialog appears in foreground

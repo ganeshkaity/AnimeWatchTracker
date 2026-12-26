@@ -31,7 +31,7 @@ const FLAG_TYPES = [
 ];
 
 export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const { isOffline } = useOffline();
 
   const [story, setStory] = useState(null);
@@ -159,6 +159,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Toggle single track watched/completed
   const handleToggleTrackWatched = async (trackItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update track status')) return;
     e?.stopPropagation();
     try {
       const isCurrentlyWatched = Boolean(trackItem.isWatched || (trackItem.progressPercent && trackItem.progressPercent >= 95));
@@ -216,6 +217,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Mark all completed / uncompleted
   const handleToggleAllWatched = async () => {
+    if (!requireWrite('update all tracks')) return;
     const shouldMarkAll = completedCount < tracks.length;
     const targetUserId = story?.userId || getUserId();
 
@@ -257,6 +259,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Rescan Folder
   const handleRescanFolder = async () => {
+    if (!requireWrite('rescan audio folder')) return;
     if (!story?.folderPath) return;
     setIsRescanning(true);
     setRescanMessage('Scanning folder for audio and video files...');
@@ -326,6 +329,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Delete Audio Story
   const handleDeleteStory = async () => {
+    if (!requireWrite('delete this audio story')) return;
     if (!confirm(`Are you sure you want to stop tracking "${story?.title}"?`)) return;
     try {
       deleteLocalAudioStory(storyId);
@@ -368,6 +372,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
   };
 
   const handleBrowseBannerLocal = async () => {
+    if (!requireWrite('browse local images')) return;
     try {
       const pickRes = await fetch('/api/select-image');
       const pickData = await pickRes.json();
@@ -380,6 +385,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
   };
 
   const handleBrowseLogoLocal = async () => {
+    if (!requireWrite('browse local images')) return;
     try {
       const pickRes = await fetch('/api/select-image');
       const pickData = await pickRes.json();
@@ -447,6 +453,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Save Edit Metadata
   const handleSaveMetadata = async () => {
+    if (!requireWrite('edit audio story details')) return;
     if (!editTitle.trim()) return;
     const targetUserId = story?.userId || getUserId();
     const updated = {
@@ -495,6 +502,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Save Track Note
   const handleSaveTrackNote = async () => {
+    if (!requireWrite('save track note')) return;
     if (!editingTrackNote) return;
     const updatedTracks = tracks.map(t => t.id === editingTrackNote.id ? { ...t, note: noteContent } : t);
     setTracks(updatedTracks);
@@ -510,6 +518,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
   // Toggle Flag on Track
   const handleToggleFlag = async (flagName) => {
+    if (!requireWrite('update track flags')) return;
     if (!flaggingTrack) return;
     const existing = flaggingTrack.flags || [];
     const newFlags = existing.includes(flagName)

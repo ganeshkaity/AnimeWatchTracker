@@ -168,7 +168,7 @@ function writeCachedHeroEpCounts(data, slidesKey) {
 
 export default function Dashboard({ onSelectAnime }) {
   const router = useRouter();
-  const { currentUser, updateVlcPath, updateDefaultPlayer } = useAuth();
+  const { currentUser, updateVlcPath, updateDefaultPlayer, requireWrite, requireWatch } = useAuth();
   const { isOffline, isManualOffline, isSyncing, lastSyncedAt, setManualOffline, syncNow } = useOffline();
 
   const initialSavedUiRef = useRef(readDashboardUiState());
@@ -297,6 +297,81 @@ export default function Dashboard({ onSelectAnime }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
   const [search, setSearch] = useState(() => initialSavedUiRef.current.search || '');
+  const [effectiveSearch, setEffectiveSearch] = useState(() => initialSavedUiRef.current.search || '');
+  const searchThrottleTimerRef = useRef(null);
+  const searchDebounceTimerRef = useRef(null);
+  const searchLatestRef = useRef(search);
+  const searchLastEmitRef = useRef(0);
+
+  // Combined Throttle (180ms) + Debounce (250ms) for home search filtering & persistence
+  useEffect(() => {
+    const THROTTLE_MS = 180;
+    const DEBOUNCE_MS = 250;
+    searchLatestRef.current = search;
+
+    const clearSearchTimers = () => {
+      if (searchThrottleTimerRef.current) {
+        clearTimeout(searchThrottleTimerRef.current);
+        searchThrottleTimerRef.current = null;
+      }
+      if (searchDebounceTimerRef.current) {
+        clearTimeout(searchDebounceTimerRef.current);
+        searchDebounceTimerRef.current = null;
+      }
+    };
+
+    // Immediate reset when input is cleared
+    if (!search || !search.trim()) {
+      clearSearchTimers();
+      searchLastEmitRef.current = 0;
+      setEffectiveSearch('');
+      return undefined;
+    }
+
+    const emitLatest = () => {
+      searchLastEmitRef.current = Date.now();
+      setEffectiveSearch(searchLatestRef.current);
+    };
+
+    // Throttle: emit at most once per THROTTLE_MS during continuous typing
+    if (!searchThrottleTimerRef.current) {
+      const elapsed = Date.now() - searchLastEmitRef.current;
+      const delay = elapsed >= THROTTLE_MS ? THROTTLE_MS : THROTTLE_MS - elapsed;
+      searchThrottleTimerRef.current = setTimeout(() => {
+        searchThrottleTimerRef.current = null;
+        emitLatest();
+      }, delay);
+    }
+
+    // Debounce: guarantee the final query settles DEBOUNCE_MS after typing pauses
+    if (searchDebounceTimerRef.current) {
+      clearTimeout(searchDebounceTimerRef.current);
+    }
+    searchDebounceTimerRef.current = setTimeout(() => {
+      searchDebounceTimerRef.current = null;
+      if (searchThrottleTimerRef.current) {
+        clearTimeout(searchThrottleTimerRef.current);
+        searchThrottleTimerRef.current = null;
+      }
+      emitLatest();
+    }, DEBOUNCE_MS);
+
+    return () => {
+      if (searchDebounceTimerRef.current) {
+        clearTimeout(searchDebounceTimerRef.current);
+        searchDebounceTimerRef.current = null;
+      }
+    };
+  }, [search]);
+
+  useEffect(() => {
+    return () => {
+      if (searchThrottleTimerRef.current) clearTimeout(searchThrottleTimerRef.current);
+      if (searchDebounceTimerRef.current) clearTimeout(searchDebounceTimerRef.current);
+    };
+  }, []);
+
+  const isSearchPending = search.trim() !== effectiveSearch.trim();
   const [sortBy, setSortBy] = useState(() => initialSavedUiRef.current.sortBy || 'recent'); // recent, alpha, progress
   const [filterBy, setFilterBy] = useState(() => initialSavedUiRef.current.filterBy || 'all'); // all, active, completed
   const [selectedGenre, setSelectedGenre] = useState(() => initialSavedUiRef.current.selectedGenre || 'All');
@@ -651,6 +726,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleAddAnimeToLibrary = (e, item) => {
+    if (!requireWrite('add an anime to library')) return;
     if (e && e.stopPropagation) e.stopPropagation();
     setAnimeTitle(item.animeTitle || item.title || '');
     setCoverUrl(item.banner || item.image || '');
@@ -1103,44 +1179,44 @@ export default function Dashboard({ onSelectAnime }) {
   }, [visibleAnimes]);
 
   const autocompleteMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleAnimes.filter(anime => (anime.title || '').toLowerCase().includes(q));
-  }, [visibleAnimes, search]);
+  }, [visibleAnimes, effectiveSearch]);
 
   const autocompleteMangaMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleMangas.filter(m => (m?.title || '').toLowerCase().includes(q));
-  }, [visibleMangas, search]);
+  }, [visibleMangas, effectiveSearch]);
 
   const autocompleteAudioStoryMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleAudioStories.filter(a => (a?.title || '').toLowerCase().includes(q));
-  }, [visibleAudioStories, search]);
+  }, [visibleAudioStories, effectiveSearch]);
 
   const autocompleteMovieMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleMovies.filter(m =>
       (m?.title || '').toLowerCase().includes(q) ||
       (m?.originalTitle || '').toLowerCase().includes(q)
     );
-  }, [visibleMovies, search]);
+  }, [visibleMovies, effectiveSearch]);
 
   const autocompleteWebseriesMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleWebseries.filter(w =>
       (w?.title || '').toLowerCase().includes(q) ||
       (w?.originalTitle || '').toLowerCase().includes(q)
     );
-  }, [visibleWebseries, search]);
+  }, [visibleWebseries, effectiveSearch]);
 
   const autocompleteWatchlistMatches = useMemo(() => {
-    if (!search || !search.trim()) return [];
-    const q = search.trim().toLowerCase();
+    if (!effectiveSearch || !effectiveSearch.trim()) return [];
+    const q = effectiveSearch.trim().toLowerCase();
     return visibleWatchlist.filter(item =>
       (item?.title || '').toLowerCase().includes(q) ||
       (item?.originalTitle || '').toLowerCase().includes(q) ||
@@ -1148,7 +1224,7 @@ export default function Dashboard({ onSelectAnime }) {
       (item?.romajiTitle || '').toLowerCase().includes(q) ||
       (item?.name || '').toLowerCase().includes(q)
     );
-  }, [visibleWatchlist, search]);
+  }, [visibleWatchlist, effectiveSearch]);
 
 
 
@@ -1379,6 +1455,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // YouTube Playlist Handlers
   const handleFetchYouTubePlaylist = async () => {
+    if (!requireWrite('import a YouTube playlist')) return;
     if (!ytPlaylistUrl || !ytPlaylistUrl.trim()) {
       setYtError('Please enter a YouTube Playlist URL.');
       return;
@@ -1452,6 +1529,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleImportYouTubePlaylist = async () => {
+    if (!requireWrite('import a YouTube playlist')) return;
     if (!ytPlaylistData || ytSelectedVideoIds.size === 0) {
       setYtError('Please select at least one video to import.');
       return;
@@ -1537,6 +1615,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Browse Directory using API
   const handleBrowseFolder = async () => {
+    if (!requireWrite('browse local folders')) return;
     setScanning(true);
     try {
       const response = await fetch('/api/select-folder');
@@ -1580,6 +1659,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Scan folder manually
   const handleScan = async () => {
+    if (!requireWrite('scan local folders')) return;
     if (!folderPath) return;
     setScanning(true);
     try {
@@ -1768,6 +1848,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Add Anime
   const handleAddAnime = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('add an anime')) return;
     e.preventDefault();
     const cleanPath = folderPath.trim();
     if (!cleanPath || !animeTitle.trim() || scanResult.length === 0) {
@@ -1922,6 +2003,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Delete Anime
   const handleDeleteAnime = async (anime, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete an anime')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -1944,6 +2026,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Toggle Anime Completed / Incomplete
   const handleToggleAnimeComplete = async (animeItem) => {
+    if (!requireWrite('update anime watch status')) return;
     if (!animeItem) return;
     const currentPct = getAnimeProgressPercent(animeItem);
     const shouldMarkComplete = currentPct < 100;
@@ -1990,6 +2073,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // ── Manga Actions ───────────────────────────────────────────────────────────
   const handleBrowseMangaFolder = async () => {
+    if (!requireWrite('browse manga folders')) return;
     setMangaScanning(true);
     try {
       const response = await fetch('/api/select-folder');
@@ -2021,6 +2105,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleScanManga = async () => {
+    if (!requireWrite('scan manga folders')) return;
     if (!mangaFolderPath) return;
     setMangaScanning(true);
     try {
@@ -2251,6 +2336,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleAddManga = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('add a manga')) return;
     e.preventDefault();
     const cleanPath = mangaFolderPath.trim();
     if (!cleanPath || !mangaTitle.trim() || mangaScanResult.length === 0) {
@@ -2404,6 +2490,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleDeleteManga = async (mangaItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete a manga')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -2425,6 +2512,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleToggleMangaWatched = async (mangaItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update manga read status')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -2538,6 +2626,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // ── Audio Stories Actions ──────────────────────────────────────────────────
   const handleBrowseAudioStoryFolder = async () => {
+    if (!requireWrite('browse audio folders')) return;
     setAudioStoryScanning(true);
     try {
       const response = await fetch('/api/select-folder');
@@ -2569,6 +2658,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleScanAudioStory = async () => {
+    if (!requireWrite('scan audio folders')) return;
     if (!audioStoryFolderPath) return;
     setAudioStoryScanning(true);
     try {
@@ -2641,6 +2731,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleAddAudioStory = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('add an audio story')) return;
     e.preventDefault();
     const cleanPath = audioStoryFolderPath.trim();
     if (!cleanPath || !audioStoryTitle.trim() || audioStoryScanResult.length === 0) {
@@ -2768,6 +2859,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleDeleteAudioStory = async (storyItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete an audio story')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -2793,6 +2885,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleToggleAudioStoryWatched = async (storyItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update audio story status')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -2901,6 +2994,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // ── Movies Actions ──────────────────────────────────────────────────────────
   const handleAddMovie = async (movieData) => {
+    if (!requireWrite('add a movie')) return;
     upsertLocalMovie(movieData);
     setMovies(prev => [movieData, ...prev]);
 
@@ -2927,6 +3021,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleSaveMovieEdit = async (updatedMovie) => {
+    if (!requireWrite('edit a movie')) return;
     upsertLocalMovie(updatedMovie);
     setMovies(prev => prev.map(m => m.id === updatedMovie.id ? updatedMovie : m));
 
@@ -2953,6 +3048,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleDeleteMovie = async (movieItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete a movie')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -2978,6 +3074,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleToggleMovieWatched = async (movieItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update movie watch status')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -3019,6 +3116,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // ── Webseries Actions ──────────────────────────────────────────────────────
   const handleAddWebseries = async (seriesData, episodesList = []) => {
+    if (!requireWrite('add a web series')) return;
     upsertLocalWebseries(seriesData);
     if (episodesList && episodesList.length > 0) {
       setLocalWebseriesEpisodes(seriesData.id, episodesList);
@@ -3056,6 +3154,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleSaveWebseriesEdit = async (updatedSeries, updatedEpisodes = null) => {
+    if (!requireWrite('edit a web series')) return;
     upsertLocalWebseries(updatedSeries);
     if (updatedEpisodes && updatedEpisodes.length > 0) {
       setLocalWebseriesEpisodes(updatedSeries.id, updatedEpisodes);
@@ -3093,6 +3192,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleDeleteWebseries = async (webseriesItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete a web series')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -3118,6 +3218,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleToggleWebseriesWatched = async (webseriesItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update web series status')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -3156,6 +3257,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleToggleWatchlistStatus = async (item) => {
+    if (!requireWrite('update watchlist status')) return;
     try {
       const isCompleted = item.status === 'Completed';
       const newStatus = isCompleted ? 'Plan to Watch' : 'Completed';
@@ -3177,6 +3279,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleSaveWatchlistEdit = async (updatedItem) => {
+    if (!requireWrite('edit a watchlist item')) return;
     setWatchlist(prev => prev.map(i => i.id === updatedItem.id ? updatedItem : i));
     upsertLocalWatchlist(updatedItem);
     const uid = currentUser?.uid || getUserId();
@@ -3190,6 +3293,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleDeleteWatchlist = async (item, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('delete a watchlist item')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -3466,6 +3570,7 @@ export default function Dashboard({ onSelectAnime }) {
   };
 
   const handleSaveEdit = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('save changes')) return;
     e.preventDefault();
     if (!editingAnime) return;
 
@@ -3541,6 +3646,7 @@ export default function Dashboard({ onSelectAnime }) {
 
   // Save Settings
   const handleSaveSettings = async (e) => {
+    if (e?.preventDefault) e.preventDefault(); if (!requireWrite('save settings')) return;
     e.preventDefault();
     await updateVlcPath(customVlc.trim());
     await updateDefaultPlayer(defaultPlayer);
@@ -3550,6 +3656,7 @@ export default function Dashboard({ onSelectAnime }) {
   // Export Data (All DB Collections & History)
   const [exporting, setExporting] = useState(false);
   const handleExportData = async () => {
+    if (!requireWrite('export library data')) return;
     if (!currentUser) return;
     setExporting(true);
 
@@ -3977,14 +4084,14 @@ export default function Dashboard({ onSelectAnime }) {
   // Persist Dashboard filter, hero slide, and catalog pagination state across navigation
   useEffect(() => {
     saveDashboardUiState({
-      search,
+      search: effectiveSearch,
       sortBy,
       filterBy,
       selectedGenre,
       currentSlide,
       visibleCount,
     });
-  }, [search, sortBy, filterBy, selectedGenre, currentSlide, visibleCount]);
+  }, [effectiveSearch, sortBy, filterBy, selectedGenre, currentSlide, visibleCount]);
 
   // Scroll tracking & instant scroll restoration when returning to Dashboard
   const dashboardScrollRestoredRef = useRef(false);
@@ -4138,6 +4245,7 @@ export default function Dashboard({ onSelectAnime }) {
         isScrolled={isScrolled}
         search={search}
         setSearch={setSearch}
+        isSearchPending={isSearchPending}
         autocompleteMatches={autocompleteMatches}
         autocompleteMangaMatches={autocompleteMangaMatches}
         autocompleteAudioStoryMatches={autocompleteAudioStoryMatches}
@@ -4163,7 +4271,7 @@ export default function Dashboard({ onSelectAnime }) {
         setShowSettings={setShowSettings}
         onOpenAchievements={() => setShowAchievementsModal(true)}
         onOpenShortcuts={() => setShowShortcutsModal(true)}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => { if (requireWrite('access the secret vault')) setIsVaultOpen(true); }}
       />
 
       {/* 2. MOBILE MENU & QUICK ACTIONS */}
@@ -4192,7 +4300,7 @@ export default function Dashboard({ onSelectAnime }) {
         setShowAddMovieModal={setShowAddMovieModal}
         setShowAddWebseriesModal={setShowAddWebseriesModal}
         setShowSettings={setShowSettings}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => { if (requireWrite('access the secret vault')) setIsVaultOpen(true); }}
         onOpenAchievements={() => setShowAchievementsModal(true)}
         onOpenShortcuts={() => setShowShortcutsModal(true)}
         isOffline={isOffline}
@@ -4788,7 +4896,7 @@ export default function Dashboard({ onSelectAnime }) {
           handleExportData={handleExportData}
           exporting={exporting}
           isOffline={isOffline}
-          onOpenVault={() => setIsVaultOpen(true)}
+          onOpenVault={() => { if (requireWrite('access the secret vault')) setIsVaultOpen(true); }}
           onOpenAchievements={() => setShowAchievementsModal(true)}
         />
       )}

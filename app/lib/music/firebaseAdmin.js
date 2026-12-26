@@ -10,8 +10,41 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
-let cachedToken = null;
-let cachedTokenExp = 0;
+let cachedTokensByScope = new Map();
+
+export async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function isNetworkOrTimeoutError(err) {
+  if (!err) return false;
+  const name = String(err.name || '');
+  if (name === 'AbortError' || name === 'TimeoutError') return true;
+  const code = String(err.code || err?.cause?.code || '');
+  const networkCodes = new Set([
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'ECONNRESET',
+    'ETIMEDOUT',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'EAI_AGAIN',
+    'UND_ERR_CONNECT_TIMEOUT',
+    'UND_ERR_SOCKET',
+    'ERR_NETWORK',
+  ]);
+  if (networkCodes.has(code)) return true;
+  const msg = String(err.message || '').toLowerCase();
+  if (name === 'TypeError' && (msg.includes('fetch failed') || msg.includes('network'))) return true;
+  if (msg.includes('aborted') || msg.includes('timed out') || msg.includes('timeout')) return true;
+  return false;
+}
 
 function base64UrlEncode(str) {
   return Buffer.from(str)
@@ -59,21 +92,22 @@ export function getServiceAccountConfig() {
   return null;
 }
 
-export async function getFirestoreAccessToken() {
+export async function getScopedAccessToken(scope = 'https://www.googleapis.com/auth/datastore') {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && now < cachedTokenExp - 120) {
-    return { token: cachedToken, projectId: getServiceAccountConfig()?.project_id };
-  }
-
   const serviceAccount = getServiceAccountConfig();
   if (!serviceAccount?.client_email || !serviceAccount?.private_key || !serviceAccount?.project_id) {
     return null;
   }
 
+  const cached = cachedTokensByScope.get(scope);
+  if (cached && now < cached.exp - 120) {
+    return { token: cached.token, projectId: serviceAccount.project_id };
+  }
+
   const header = { alg: 'RS256', typ: 'JWT' };
   const claimSet = {
     iss: serviceAccount.client_email,
-    scope: 'https://www.googleapis.com/auth/datastore',
+    scope,
     aud: 'https://oauth2.googleapis.com/token',
     exp: now + 3600,
     iat: now,
@@ -91,20 +125,29 @@ export async function getFirestoreAccessToken() {
     .replace(/\+/g, '-')
     .replace(/\//g, '_');
 
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: `${signatureInput}.${signature}`,
     }),
-  });
+  }, 3000);
 
   if (!res.ok) return null;
   const data = await res.json();
-  cachedToken = data.access_token;
-  cachedTokenExp = now + Number(data.expires_in || 3600);
-  return { token: cachedToken, projectId: serviceAccount.project_id };
+  const token = data.access_token;
+  const exp = now + Number(data.expires_in || 3600);
+  cachedTokensByScope.set(scope, { token, exp });
+  return { token, projectId: serviceAccount.project_id };
+}
+
+export async function getFirestoreAccessToken() {
+  return getScopedAccessToken('https://www.googleapis.com/auth/datastore');
+}
+
+export async function getAdminAuthAccessToken() {
+  return getScopedAccessToken('https://www.googleapis.com/auth/cloud-platform');
 }
 
 export function toFirestoreValue(val) {
@@ -162,10 +205,10 @@ export async function firestoreGetDoc(docPath) {
   const auth = await getFirestoreAccessToken();
   if (!auth) return null;
   const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${docPath}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: { Authorization: `Bearer ${auth.token}` },
     cache: 'no-store',
-  });
+  }, 2500);
   if (!res.ok) return null;
   return fromFirestoreDoc(await res.json());
 }
@@ -181,14 +224,14 @@ export async function firestorePatchDoc(docPath, dataObj) {
     .map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
     .join('&');
   const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${docPath}?${maskParams}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${auth.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ fields }),
-  });
+  }, 3000);
   return res.ok;
 }
 
@@ -200,14 +243,14 @@ export async function firestoreAddDoc(collectionPath, dataObj) {
     if (v !== undefined) fields[k] = toFirestoreValue(v);
   });
   const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${collectionPath}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${auth.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ fields }),
-  });
+  }, 3000);
   return res.ok;
 }
 
@@ -222,7 +265,7 @@ export async function firestoreQueryCollection(collectionId, { orderByField, dir
   if (orderByField) {
     structuredQuery.orderBy = [{ field: { fieldPath: orderByField }, direction }];
   }
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${auth.token}`,
@@ -230,12 +273,162 @@ export async function firestoreQueryCollection(collectionId, { orderByField, dir
     },
     body: JSON.stringify({ structuredQuery }),
     cache: 'no-store',
-  });
+  }, 5000);
   if (!res.ok) return [];
   const rows = await res.json();
   return (Array.isArray(rows) ? rows : [])
     .map((r) => fromFirestoreDoc(r.document))
     .filter(Boolean);
+}
+
+export async function firestoreDeleteDoc(docPath) {
+  const auth = await getFirestoreAccessToken();
+  if (!auth) return false;
+  const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${docPath}`;
+  const res = await fetchWithTimeout(url, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${auth.token}` },
+  }, 3000);
+  return res.ok;
+}
+
+export async function firestoreListCollectionRaw(
+  collectionPath,
+  { pageSize = 300, maxDocs = 10000, maskFieldPaths = null, timeoutMs = 5000 } = {}
+) {
+  const auth = await getFirestoreAccessToken();
+  if (!auth) return [];
+  const results = [];
+  let pageToken = '';
+
+  while (results.length < maxDocs) {
+    const params = new URLSearchParams({ pageSize: String(Math.min(pageSize, maxDocs - results.length)) });
+    if (pageToken) params.set('pageToken', pageToken);
+    if (Array.isArray(maskFieldPaths)) {
+      for (const fp of maskFieldPaths) {
+        if (fp) params.append('mask.fieldPaths', fp);
+      }
+    }
+    const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${collectionPath}?${params.toString()}`;
+    const res = await fetchWithTimeout(url, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+      cache: 'no-store',
+    }, timeoutMs);
+    if (!res.ok) break;
+    const data = await res.json();
+    const docs = Array.isArray(data?.documents) ? data.documents : [];
+    for (const docJson of docs) {
+      if (docJson?.name) results.push(docJson);
+    }
+    if (!data?.nextPageToken || docs.length === 0) break;
+    pageToken = data.nextPageToken;
+  }
+
+  return results;
+}
+
+export async function firestoreListCollection(collectionPath, { pageSize = 200, maxDocs = 1000, maskFieldPaths = null } = {}) {
+  const docs = await firestoreListCollectionRaw(collectionPath, { pageSize, maxDocs, maskFieldPaths });
+  return docs.map((d) => fromFirestoreDoc(d)).filter(Boolean);
+}
+
+export async function firestoreRunSubcollectionQueryRaw(
+  parentDocPath,
+  collectionId,
+  { selectFieldPaths = null, pageSize = 500, maxDocs = 20000, timeoutMs = 7000 } = {}
+) {
+  const auth = await getFirestoreAccessToken();
+  if (!auth) return { docs: [], ok: false };
+  const url = `https://firestore.googleapis.com/v1/projects/${auth.projectId}/databases/(default)/documents/${parentDocPath}:runQuery`;
+  const results = [];
+  let lastDocName = '';
+
+  while (results.length < maxDocs) {
+    const remaining = maxDocs - results.length;
+    const batchLimit = Math.min(pageSize, remaining);
+    const structuredQuery = {
+      from: [{ collectionId, allDescendants: true }],
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: batchLimit,
+    };
+    if (Array.isArray(selectFieldPaths) && selectFieldPaths.length > 0) {
+      structuredQuery.select = {
+        fields: selectFieldPaths.map((fieldPath) => ({ fieldPath })),
+      };
+    }
+    if (lastDocName) {
+      structuredQuery.startAt = {
+        values: [{ referenceValue: lastDocName }],
+        before: false,
+      };
+    }
+
+    const res = await fetchWithTimeout(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ structuredQuery }),
+      cache: 'no-store',
+    }, timeoutMs);
+
+    if (!res.ok) {
+      return { docs: results, ok: false };
+    }
+
+    const rows = await res.json();
+    const docs = (Array.isArray(rows) ? rows : []).map((r) => r?.document).filter((d) => d?.name);
+    if (docs.length === 0) break;
+    results.push(...docs);
+    if (docs.length < batchLimit) break;
+    lastDocName = docs[docs.length - 1].name;
+  }
+
+  return { docs: results, ok: true };
+}
+
+async function callIdentityToolkit(endpoint, payload, method = 'POST') {
+  const auth = await getAdminAuthAccessToken();
+  if (!auth) {
+    throw new Error('Firebase Service Account is not configured.');
+  }
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${auth.projectId}/${endpoint}`;
+  const res = await fetchWithTimeout(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${auth.token}`,
+      ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(method !== 'GET' ? { body: JSON.stringify(payload || {}) } : {}),
+    cache: 'no-store',
+  }, 3500);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Identity Toolkit error (${res.status})`);
+  }
+  return data;
+}
+
+export async function verifyFirebaseIdToken(idToken) {
+  if (!idToken) return null;
+  const data = await callIdentityToolkit('accounts:lookup', { idToken });
+  return Array.isArray(data?.users) && data.users[0] ? data.users[0] : null;
+}
+
+export async function listAllFirebaseAuthUsers(limit = 500) {
+  const users = [];
+  let nextPageToken = '';
+  while (users.length < limit) {
+    const batchSize = Math.min(500, limit - users.length);
+    const qs = `maxResults=${batchSize}${nextPageToken ? `&nextPageToken=${encodeURIComponent(nextPageToken)}` : ''}`;
+    const data = await callIdentityToolkit(`accounts:batchGet?${qs}`, null, 'GET');
+    const batch = Array.isArray(data?.users) ? data.users : [];
+    users.push(...batch);
+    if (!data?.nextPageToken || batch.length === 0) break;
+    nextPageToken = data.nextPageToken;
+  }
+  return users;
 }
 
 /**

@@ -265,7 +265,7 @@ function parseLocalEpisodeSeasonAndNumber(ep, folderPath, seriesTotalSeasons = 1
 
 export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   const router = useRouter();
-  const { currentUser, updateDefaultPlayer } = useAuth();
+  const { currentUser, updateDefaultPlayer, requireWrite, requireWatch } = useAuth();
   const userId = currentUser?.uid || getUserId();
   const { isOffline } = useOffline();
   const [anime, setAnime] = useState(null);
@@ -589,6 +589,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
 
   const handleMarkAllWatched = async () => {
+    if (!requireWrite('mark all episodes watched')) return;
     if (!currentUser || !animeId) return;
     try {
       const targetUserId = getUserId();
@@ -630,6 +631,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleSaveRating = async (newRating) => {
+    if (!requireWrite('update rating')) return;
     if (!anime || !animeId) return;
     const ratingStr = String(newRating);
     const update = { id: animeId, rating: ratingStr, userRating: ratingStr, isManualRating: true, updatedAt: new Date().toISOString() };
@@ -1064,6 +1066,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Bulk refetch durations for ALL YouTube episodes (force-refetch, ignores existing)
   const handleRefetchAllDurations = async () => {
+    if (!requireWrite('refetch durations')) return;
     const ytEpisodes = episodes.filter(e => e.isYouTube || e.filePath?.startsWith('youtube://'));
     if (ytEpisodes.length === 0) return;
 
@@ -1113,6 +1116,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Trigger episode click options
   const handlePlayEpisode = async (episode) => {
+    if (!requireWatch('watch this episode')) return;
     if (streamPairing && streamTarget === 'mobile') {
       setStreamPlayerModalEp(episode);
       return;
@@ -1650,6 +1654,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleCreateSubfolder = async () => {
+    if (!requireWrite('create a folder')) return;
     if (!fmNewFolderName.trim() || !fmCurrentPath) return;
     const folderName = fmNewFolderName.trim();
     const cleanCurrent = fmCurrentPath.replace(/\\/g, '/').replace(/\/$/, '');
@@ -1798,6 +1803,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleDeleteItem = async (item) => {
+    if (!requireWrite('delete this item')) return;
     if (!confirm(`Are you sure you want to delete "${item.name}" from Firestore library? This action cannot be undone.`)) return;
     try {
       setFmLoading(true);
@@ -1951,12 +1957,14 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleSaveAndRescanFileManager = async () => {
+    if (!requireWrite('rescan anime folder')) return;
     setShowFileManagerModal(false);
     await handleRescan();
   };
 
   // Delete this folder & anime from DB (Firestore) and local storage
   const handleDeleteFolderAndAnime = async () => {
+    if (!requireWrite('delete this anime')) return;
     if (!anime) return;
     setDeletingAnime(true);
     try {
@@ -2096,6 +2104,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Toggle IsWatched Manually — local first
   const handleToggleWatched = async (episode, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update episode progress')) return;
     e.stopPropagation();
     const nextWatched = !episode.isWatched;
     const update = {
@@ -2125,6 +2134,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Save Note — local first
   const handleSaveNote = async () => {
+    if (!requireWrite('save episode note')) return;
     if (!editingEp) return;
     const epId = editingEp.id;
     const update = { id: epId, note: noteText.trim(), updatedAt: new Date().toISOString() };
@@ -2148,6 +2158,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Toggle Flag Option — local first
   const handleToggleFlag = async (episode, flagName) => {
+    if (!requireWrite('update episode flags')) return;
     const currentFlags = episode.flags || [];
     const nextFlags = currentFlags.includes(flagName)
       ? currentFlags.filter(f => f !== flagName)
@@ -2202,9 +2213,12 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   // Filter episodes list
-  const filteredEpisodes = episodes.filter(ep => {
-    const matchSearch = ep.fileName.toLowerCase().includes(search.toLowerCase()) || 
-                        (ep.note || '').toLowerCase().includes(search.toLowerCase());
+  const filteredEpisodes = (episodes || []).filter(ep => {
+    if (!ep) return false;
+    const epName = String(ep.fileName || ep.name || ep.title || '');
+    const q = String(search || '').toLowerCase();
+    const matchSearch = epName.toLowerCase().includes(q) || 
+                        String(ep.note || '').toLowerCase().includes(q);
     if (!matchSearch) return false;
 
     if (filter === 'watched') return ep.isWatched;
@@ -2546,6 +2560,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleToggleCompleted = async () => {
+    if (!requireWrite('update anime status')) return;
     if (!anime) return;
     const isCompleted = effectiveProgressPercent >= 100 || anime.progressPercent === 100;
     if (isCompleted) {
@@ -2577,6 +2592,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
   };
 
   const handleSaveAnimeEdit = async (editedData) => {
+    if (!requireWrite('edit anime details')) return;
     if (!anime) return;
     const updated = {
       ...anime,
@@ -2801,6 +2817,7 @@ export default function AnimeDetail({ animeId, onBack, onPlayEpisode }) {
 
   // Custom Episode Assignment Save Handler
   const handleSaveAssignments = async (newAssignMode, updatedEpisodes, isFullSave = false) => {
+    if (!requireWrite('save episode assignments')) return;
     setEpisodes(updatedEpisodes);
     setLocalEpisodes(animeId, updatedEpisodes);
 

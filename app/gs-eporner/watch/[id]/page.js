@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { AlertCircle, Clock, Eye, Star, Calendar, RefreshCw, User, Bookmark, ExternalLink } from 'lucide-react';
 import EpornerConsentGate from '../../../components/eporner/EpornerConsentGate';
+import AccessRouteGuard from '../../../components/auth/AccessRouteGuard';
 import EpornerHeader from '../../../components/eporner/EpornerHeader';
 import EpornerVideoCard from '../../../components/eporner/EpornerVideoCard';
 import {
@@ -339,8 +340,10 @@ function EpornerWatchInner() {
 
 export default function EpornerWatchPage() {
   return (
-    <EpornerConsentGate>
-      <EpornerWatchInner />
-    </EpornerConsentGate>
+    <AccessRouteGuard require="watch" actionLabel="watch videos">
+      <EpornerConsentGate>
+        <EpornerWatchInner />
+      </EpornerConsentGate>
+    </AccessRouteGuard>
   );
 }

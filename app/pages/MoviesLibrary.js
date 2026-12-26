@@ -78,7 +78,7 @@ const getMovieInitialScreenCount = () => {
 
 export default function MoviesLibrary() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
 
   const [movies, setMovies] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -229,6 +229,7 @@ export default function MoviesLibrary() {
 
   // Handle Delete
   const handleDeleteMovie = async (movieId, movieTitle) => {
+    if (!requireWrite('delete a movie')) return;
     if (!confirm(`Are you sure you want to stop tracking "${movieTitle}"?`)) return;
 
     deleteLocalMovie(movieId);
@@ -248,6 +249,7 @@ export default function MoviesLibrary() {
 
   // Handle Toggle Watched / Completed Status
   const handleToggleMovieWatched = async (movieItem, e) => {
+    if (e?.stopPropagation) e.stopPropagation(); if (!requireWrite('update movie status')) return;
     if (e) {
       e.stopPropagation();
       e.preventDefault();

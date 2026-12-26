@@ -2,7 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { db } from '../firebase';
-import { fullSync } from '../utils/syncEngine';
+import { fullSync, pullFromFirestore } from '../utils/syncEngine';
+import { useAuth } from './AuthContext';
 
 const OfflineContext = createContext({
   isOffline: false,
@@ -18,6 +19,7 @@ export function useOffline() {
 }
 
 export function OfflineProvider({ children }) {
+  const { canWrite } = useAuth();
   const [networkOnline, setNetworkOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -28,6 +30,13 @@ export function OfflineProvider({ children }) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const syncTimeoutRef = useRef(null);
+  const canWriteRef = useRef(Boolean(canWrite));
+  const liveReverifiedRef = useRef(false);
+  const isSyncingRef = useRef(false);
+
+  useEffect(() => {
+    canWriteRef.current = Boolean(canWrite);
+  }, [canWrite]);
 
   // Computed: effectively offline if either network is down or manual mode is on
   const isOffline = !networkOnline || isManualOffline;
@@ -35,7 +44,10 @@ export function OfflineProvider({ children }) {
   // Network event listeners
   useEffect(() => {
     const handleOnline = () => setNetworkOnline(true);
-    const handleOffline = () => setNetworkOnline(false);
+    const handleOffline = () => {
+      liveReverifiedRef.current = false;
+      setNetworkOnline(false);
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
@@ -44,43 +56,88 @@ export function OfflineProvider({ children }) {
     };
   }, []);
 
-  // Persist manual offline preference
+  // Persist manual offline preference and notify AuthContext
   const handleSetManualOffline = useCallback((val) => {
-    setIsManualOffline(val);
+    const nextVal = Boolean(val);
+    if (nextVal) {
+      liveReverifiedRef.current = false;
+    }
+    setIsManualOffline(nextVal);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('watchanime_manual_offline', val ? 'true' : 'false');
+      localStorage.setItem('watchanime_manual_offline', nextVal ? 'true' : 'false');
+      window.dispatchEvent(
+        new CustomEvent('watchanime_manual_offline_changed', {
+          detail: { manualOffline: nextVal },
+        })
+      );
     }
   }, []);
 
-  // Sync function
-  const syncNow = useCallback(async () => {
+  // Sync function (never pushes writes unless live auth re-verification confirmed canWrite)
+  const syncNow = useCallback(async ({ forceCanWrite = null, readOnly = false } = {}) => {
     if (!networkOnline || isManualOffline) return;
     if (!db) return;
-    if (isSyncing) return;
+    if (isSyncingRef.current) return;
 
+    const allowedWrite = !readOnly && (forceCanWrite !== null ? Boolean(forceCanWrite) : (liveReverifiedRef.current && canWriteRef.current));
+
+    isSyncingRef.current = true;
     setIsSyncing(true);
     try {
-      await fullSync(db);
+      if (allowedWrite) {
+        await fullSync(db);
+      } else {
+        // Guests / pending / unverified / read-only users only pull public catalog data and never push writes
+        await pullFromFirestore(db);
+      }
       setLastSyncedAt(new Date());
     } catch (err) {
       console.error('Sync error:', err);
     } finally {
+      isSyncingRef.current = false;
       setIsSyncing(false);
     }
-  }, [networkOnline, isManualOffline, isSyncing]);
+  }, [networkOnline, isManualOffline]);
 
-  // Auto-sync when coming back online (debounced 1.5s)
+  // Wait for live auth re-verification before flushing queued dirty writes on reconnect
   useEffect(() => {
-    if (networkOnline && !isManualOffline) {
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-      syncTimeoutRef.current = setTimeout(() => {
-        syncNow();
-      }, 1500);
+    if (!networkOnline || isManualOffline) {
+      liveReverifiedRef.current = false;
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current);
+        syncTimeoutRef.current = null;
+      }
+      return undefined;
     }
-    return () => {
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+
+    const handleAuthReverified = (e) => {
+      liveReverifiedRef.current = true;
+      const verifiedCanWrite = Boolean(e?.detail?.canWrite);
+      canWriteRef.current = verifiedCanWrite;
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current);
+        syncTimeoutRef.current = null;
+      }
+      void syncNow({ forceCanWrite: verifiedCanWrite, readOnly: !verifiedCanWrite });
     };
-  }, [networkOnline, isManualOffline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    window.addEventListener('gs_auth_reverified', handleAuthReverified);
+
+    // Safe read-only fallback if no Firebase re-verification event fires within 3s (e.g. guests)
+    syncTimeoutRef.current = setTimeout(() => {
+      if (!liveReverifiedRef.current) {
+        void syncNow({ readOnly: true });
+      }
+    }, 3000);
+
+    return () => {
+      window.removeEventListener('gs_auth_reverified', handleAuthReverified);
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current);
+        syncTimeoutRef.current = null;
+      }
+    };
+  }, [networkOnline, isManualOffline, syncNow]);
 
   const value = {
     isOffline,
@@ -88,7 +145,7 @@ export function OfflineProvider({ children }) {
     isSyncing,
     lastSyncedAt,
     setManualOffline: handleSetManualOffline,
-    syncNow,
+    syncNow: () => syncNow(),
   };
 
   return (

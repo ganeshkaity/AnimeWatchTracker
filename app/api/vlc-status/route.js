@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import http from 'http';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,10 @@ function fetchVlcStatus(port, password) {
   });
 }
 
-export async function GET() {
+export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { watch: true });
+  if (__authErr) return __authErr;
+
   const port = 8080;
   const password = 'watchanime';
 

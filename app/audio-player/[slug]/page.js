@@ -8,6 +8,7 @@ import AudioStoryPlayerContainer from '../../pages/AudioStoryPlayerContainer';
 import { Loader2 } from 'lucide-react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
+import AccessRouteGuard from '../../components/auth/AccessRouteGuard';
 
 export default function AudioPlayerPage() {
   const params = useParams();
@@ -79,15 +80,17 @@ export default function AudioPlayerPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white">
-      <AudioStoryPlayerContainer
-        storyId={storyId}
-        trackId={currentTrackId}
-        tracks={tracks}
-        onBack={handleBack}
-        initialSpeed={speedParam ? parseFloat(speedParam) : 1}
-        initialVolume={volumeParam ? parseFloat(volumeParam) / 100 : 1}
-      />
-    </div>
+    <AccessRouteGuard require="watch" actionLabel="listen to audio stories">
+      <div className="min-h-screen bg-black text-white">
+        <AudioStoryPlayerContainer
+          storyId={storyId}
+          trackId={currentTrackId}
+          tracks={tracks}
+          onBack={handleBack}
+          initialSpeed={speedParam ? parseFloat(speedParam) : 1}
+          initialVolume={volumeParam ? parseFloat(volumeParam) / 100 : 1}
+        />
+      </div>
+    </AccessRouteGuard>
   );
 }

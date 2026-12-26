@@ -116,7 +116,7 @@ function GalleryImageCard({
 
 export default function WatchlistDetail({ watchlistId, onBack }) {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, requireWrite } = useAuth();
   const userId = currentUser?.uid || getUserId();
 
   const [item, setItem] = useState(() => {
@@ -325,6 +325,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
 
   // Fetch or refresh seasons & episode details from TMDB
   const handleFetchSeasonsAndEpisodes = async () => {
+    if (!requireWrite('fetch and save episodes')) return;
     if (!item) return;
     setFetchingSeasons(true);
     setFetchSeasonsSuccess(false);
@@ -546,6 +547,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
 
   // Artwork assignment
   const handleSetArtwork = async (target, type) => {
+    if (!requireWrite('change artwork')) return;
     if (!item || !target?.url) return;
     const updated = { ...item };
     if (type === 'poster') updated.posterUrl = target.url;
@@ -571,6 +573,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
 
   // Toggle status
   const handleToggleCompleted = async () => {
+    if (!requireWrite('update watchlist status')) return;
     const newStatus = isCompleted ? 'Plan to Watch' : 'Completed';
     const updated = { ...item, status: newStatus, updatedAt: new Date().toISOString() };
     setItem(updated);
@@ -586,6 +589,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
 
   // Delete
   const handleDelete = async () => {
+    if (!requireWrite('delete this watchlist item')) return;
     deleteLocalWatchlist(item.id);
     if (db && userId) {
       try {

@@ -29,6 +29,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# local runtime auth cache
+.data/
+
 # Firebase Service Account keys
 firebase-service-account.json
 *adminsdk*.json

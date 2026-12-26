@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { requireAccess } from '../../lib/auth/serverAuth';
 
 // Helper to recursively list files and directories
 function scanDirectory(dirPath, rootPath = dirPath) {
@@ -73,6 +74,9 @@ function scanDirectory(dirPath, rootPath = dirPath) {
 }
 
 export async function GET(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const { searchParams } = new URL(request.url);
     const folderPath = searchParams.get('path');
@@ -94,6 +98,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const { errorResponse: __authErr } = await requireAccess(request, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await request.json();
     const { action } = body;

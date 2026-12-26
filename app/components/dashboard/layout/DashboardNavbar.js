@@ -5,9 +5,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, X, Wifi, WifiOff, Plus, ChevronDown, Settings,
   SlidersHorizontal, Menu, Bookmark, Tv, Film, Headphones, BookOpen,
-  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon
+  FolderPlus, Layers, Trophy, Keyboard, Lock, CalendarDays, Image as ImageIcon,
+  LogOut, ShieldCheck, User
 } from 'lucide-react';
 import { getVaultPin } from '../../../utils/localStore';
+import { useAuth } from '../../../context/AuthContext';
+import { getAccessStatusLabel } from '../../../lib/auth/authClient';
 import CachedImage from '../../../utils/imageCache';
 import { toFanartBigPreview, toFanartPreview, toSearchThumbnail } from '../../../lib/fanartUtils';
 import { getInitials } from '../utils/dashboardHelpers';
@@ -16,6 +19,7 @@ function DashboardNavbar({
   isScrolled,
   search,
   setSearch,
+  isSearchPending = false,
   autocompleteMatches = [],
   autocompleteMangaMatches = [],
   autocompleteAudioStoryMatches = [],
@@ -44,13 +48,17 @@ function DashboardNavbar({
   onOpenVault,
 }) {
   const router = useRouter();
+  const { authUser, isApproved, isAdmin, isOwner, accessStatus, requireWrite, signOutUser } = useAuth();
+  const canShowMediaActions = Boolean(authUser && isApproved);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [vaultPin, setVaultPinState] = useState(() => (typeof window !== 'undefined' ? getVaultPin() : null));
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const actionModalTimerRef = useRef(null);
   const actionModalRef = useRef(null);
+  const accountMenuRef = useRef(null);
 
   // Close search results dropdown/modal when clicking outside
   useEffect(() => {
@@ -63,12 +71,16 @@ function DashboardNavbar({
       if (actionModalRef.current && !actionModalRef.current.contains(e.target)) {
         setShowActionModal(false);
       }
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
     };
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setIsSearchOpen(false);
         setShowActionModal(false);
+        setAccountMenuOpen(false);
       }
     };
 
@@ -184,7 +196,7 @@ function DashboardNavbar({
               <div className="absolute top-full left-0 right-0 mt-2 bg-[#0e131f]/95 backdrop-blur-xl border border-white/15 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)] z-50 max-h-[min(65dvh,calc(100dvh-4.5rem))] overflow-y-auto custom-scrollbar overscroll-contain">
                 {!isVaultPinMatch && !isEpornerKeywordMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
                   <div className="p-4 text-center text-xs text-gray-400">
-                    No anime, manga, audio story, movie, webseries, or watchlist matches found
+                    {isSearchPending ? 'Searching...' : 'No anime, manga, audio story, movie, webseries, or watchlist matches found'}
                   </div>
                 ) : (
                   <div className="p-2 space-y-1">
@@ -495,7 +507,7 @@ function DashboardNavbar({
             <div className="absolute top-full right-0 w-80 lg:w-96 mt-2 bg-[#0e131f]/95 backdrop-blur-xl border border-white/15 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)] z-50 max-h-[min(26rem,calc(100dvh-5.5rem))] overflow-y-auto custom-scrollbar overscroll-contain">
               {!isVaultPinMatch && !isEpornerKeywordMatch && autocompleteMatches.length === 0 && autocompleteMangaMatches.length === 0 && autocompleteAudioStoryMatches.length === 0 && autocompleteMovieMatches.length === 0 && autocompleteWebseriesMatches.length === 0 && autocompleteWatchlistMatches.length === 0 ? (
                 <div className="p-4 text-center text-xs text-gray-400">
-                  No anime, manga, audio story, movie, webseries, or watchlist matches found
+                  {isSearchPending ? 'Searching...' : 'No anime, manga, audio story, movie, webseries, or watchlist matches found'}
                 </div>
               ) : (
                 <div className="p-2 space-y-1">
@@ -751,7 +763,8 @@ function DashboardNavbar({
           )}
         </div>
 
-        {/* Desktop Unified Media Actions Trigger (Click Only Modal) */}
+        {/* Desktop Unified Media Actions Trigger (Click Only Modal — shown only to approved users) */}
+        {canShowMediaActions && (
         <div
           ref={actionModalRef}
           className="relative hidden sm:block"
@@ -825,7 +838,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    if (!isOffline) setShowAddModal(true);
+                    if (!isOffline && requireWrite('add an anime')) setShowAddModal(true);
                   }}
                   disabled={isOffline}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group ${isOffline
@@ -849,7 +862,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    if (!isOffline) setShowAddMangaModal(true);
+                    if (!isOffline && requireWrite('add a manga')) setShowAddMangaModal(true);
                   }}
                   disabled={isOffline}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group ${isOffline
@@ -873,7 +886,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    if (!isOffline) setShowAddAudioStoryModal(true);
+                    if (!isOffline && requireWrite('add an audio story')) setShowAddAudioStoryModal(true);
                   }}
                   disabled={isOffline}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group ${isOffline
@@ -897,7 +910,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    if (!isOffline) setShowAddMovieModal(true);
+                    if (!isOffline && requireWrite('add a movie')) setShowAddMovieModal(true);
                   }}
                   disabled={isOffline}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group ${isOffline
@@ -921,7 +934,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    if (!isOffline) setShowAddWebseriesModal(true);
+                    if (!isOffline && requireWrite('add a web series')) setShowAddWebseriesModal(true);
                   }}
                   disabled={isOffline}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group ${isOffline
@@ -945,7 +958,7 @@ function DashboardNavbar({
                 <button
                   onClick={() => {
                     setShowActionModal(false);
-                    setShowAddWatchlistModal(true);
+                    if (requireWrite('add to watchlist')) setShowAddWatchlistModal(true);
                   }}
                   className="w-full flex items-center gap-3 p-2.5 rounded-xl transition text-left group hover:bg-amber-950/40 border border-transparent hover:border-amber-500/30 cursor-pointer"
                 >
@@ -1094,6 +1107,103 @@ function DashboardNavbar({
             )}
           </AnimatePresence>
         </div>
+        )}
+
+        {/* Account / Auth Trigger (matches nav-liquid-glass pill buttons) */}
+        <div ref={accountMenuRef} className="relative hidden md:block shrink-0">
+          {!authUser ? (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full nav-liquid-glass text-xs font-bold text-white whitespace-nowrap"
+            >
+              <User size={13} />
+              <span>Sign In</span>
+            </Link>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full nav-liquid-glass text-xs font-bold text-white cursor-pointer whitespace-nowrap ${accountMenuOpen
+                  ? '!border-[#a78bfa]/70 shadow-[0_0_20px_rgba(124,92,255,0.35)]'
+                  : ''
+                  }`}
+                title={authUser.email || authUser.displayName}
+              >
+                <span className="w-5 h-5 rounded-full bg-[#7c5cff]/30 border border-[#a78bfa]/60 text-[#ddd6fe] text-[10px] font-bold flex items-center justify-center shrink-0">
+                  {getInitials(authUser.displayName || authUser.email || 'U').slice(0, 1)}
+                </span>
+                <span className="max-w-[96px] truncate hidden lg:inline">
+                  {isAdmin ? 'Admin' : accessStatus === 'pending' ? 'Pending' : authUser.displayName || 'Account'}
+                </span>
+                <ChevronDown size={12} className="text-white/70" />
+              </button>
+
+              {accountMenuOpen && (
+                <div className="absolute top-full right-0 mt-2 w-60 bg-[#0b1120] border border-white/15 rounded-[4px] shadow-2xl shadow-black/80 z-50 text-xs overflow-hidden">
+                  <div className="px-3.5 py-3 border-b border-white/10">
+                    <p className="font-semibold text-white truncate">
+                      {authUser.displayName || 'Account'}
+                    </p>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {authUser.email}
+                    </p>
+                    <p className={`text-[10px] font-semibold uppercase tracking-wider mt-1.5 ${
+                      isAdmin ? 'text-[#7c5cff]' : accessStatus === 'approved' ? 'text-emerald-400' : accessStatus === 'rejected' ? 'text-rose-400' : 'text-amber-400'
+                    }`}>
+                      {isOwner ? 'Primary Owner' : isAdmin ? 'Administrator' : getAccessStatusLabel(accessStatus)}
+                    </p>
+                  </div>
+
+                  <div className="py-1 divide-y divide-white/[0.06]">
+                    {isAdmin && (
+                      <div className="py-1">
+                        <Link
+                          href="/admin"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-2 px-3.5 py-2 text-slate-200 hover:bg-white/[0.05] hover:text-white transition-colors"
+                        >
+                          <ShieldCheck size={14} className="text-[#7c5cff]" />
+                          <span>Admin Panel</span>
+                        </Link>
+                        <Link
+                          href="/admin/permissions"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-2 px-3.5 py-2 text-slate-200 hover:bg-white/[0.05] hover:text-white transition-colors"
+                        >
+                          <Lock size={14} className="text-slate-400" />
+                          <span>Permissions</span>
+                        </Link>
+                      </div>
+                    )}
+
+                    <div className="py-1">
+                      <Link
+                        href="/pending"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2 px-3.5 py-2 text-slate-300 hover:bg-white/[0.05] hover:text-white transition-colors"
+                      >
+                        <User size={14} className="text-slate-400" />
+                        <span>Account &amp; Access Status</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setAccountMenuOpen(false);
+                          await signOutUser();
+                        }}
+                        className="w-full flex items-center gap-2 px-3.5 py-2 text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer text-left"
+                      >
+                        <LogOut size={14} />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
 
         {/* Settings Trigger */}
         <button
@@ -1175,97 +1285,101 @@ function DashboardNavbar({
               <span className="text-[9px] opacity-60">Toggle</span>
             </button>
 
-            {/* 2. Add Anime for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddModal(true);
-                setQuickActionsOpen(false);
-              }}
-              disabled={isOffline}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
-                ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
-                : 'bg-purple-600/20 text-purple-300 hover:text-white border border-purple-500/30 cursor-pointer'
-                }`}
-            >
-              <Plus size={14} />
-              <span>Add Anime</span>
-            </button>
+            {canShowMediaActions && (
+              <>
+                {/* 2. Add Anime for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add an anime')) setShowAddModal(true);
+                  }}
+                  disabled={isOffline}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
+                    ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
+                    : 'bg-purple-600/20 text-purple-300 hover:text-white border border-purple-500/30 cursor-pointer'
+                    }`}
+                >
+                  <Plus size={14} />
+                  <span>Add Anime</span>
+                </button>
 
-            {/* 3. Add Manga for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddMangaModal(true);
-                setQuickActionsOpen(false);
-              }}
-              disabled={isOffline}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
-                ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
-                : 'bg-pink-600/20 text-pink-300 hover:text-white border border-pink-500/30 cursor-pointer'
-                }`}
-            >
-              <BookOpen size={14} />
-              <span>Add Manga</span>
-            </button>
+                {/* 3. Add Manga for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add a manga')) setShowAddMangaModal(true);
+                  }}
+                  disabled={isOffline}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
+                    ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
+                    : 'bg-pink-600/20 text-pink-300 hover:text-white border border-pink-500/30 cursor-pointer'
+                    }`}
+                >
+                  <BookOpen size={14} />
+                  <span>Add Manga</span>
+                </button>
 
-            {/* 4. Add Audio Stories for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddAudioStoryModal(true);
-                setQuickActionsOpen(false);
-              }}
-              disabled={isOffline}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
-                ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
-                : 'bg-cyan-600/20 text-cyan-300 hover:text-white border border-cyan-500/30 cursor-pointer'
-                }`}
-            >
-              <Headphones size={14} />
-              <span>Add Audio</span>
-            </button>
+                {/* 4. Add Audio Stories for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add an audio story')) setShowAddAudioStoryModal(true);
+                  }}
+                  disabled={isOffline}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
+                    ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
+                    : 'bg-cyan-600/20 text-cyan-300 hover:text-white border border-cyan-500/30 cursor-pointer'
+                    }`}
+                >
+                  <Headphones size={14} />
+                  <span>Add Audio</span>
+                </button>
 
-            {/* 5. Add Movie for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddMovieModal(true);
-                setQuickActionsOpen(false);
-              }}
-              disabled={isOffline}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
-                ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
-                : 'bg-amber-600/20 text-amber-300 hover:text-white border border-amber-500/30 cursor-pointer'
-                }`}
-            >
-              <Film size={14} />
-              <span>Add Movie</span>
-            </button>
+                {/* 5. Add Movie for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add a movie')) setShowAddMovieModal(true);
+                  }}
+                  disabled={isOffline}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
+                    ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
+                    : 'bg-amber-600/20 text-amber-300 hover:text-white border border-amber-500/30 cursor-pointer'
+                    }`}
+                >
+                  <Film size={14} />
+                  <span>Add Movie</span>
+                </button>
 
-            {/* Add Web-series for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddWebseriesModal(true);
-                setQuickActionsOpen(false);
-              }}
-              disabled={isOffline}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
-                ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
-                : 'bg-cyan-600/20 text-cyan-300 hover:text-white border border-cyan-500/30 cursor-pointer'
-                }`}
-            >
-              <Tv size={14} />
-              <span>Add Web-series</span>
-            </button>
+                {/* Add Web-series for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add a web series')) setShowAddWebseriesModal(true);
+                  }}
+                  disabled={isOffline}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${isOffline
+                    ? 'opacity-40 cursor-not-allowed bg-white/5 text-gray-400'
+                    : 'bg-cyan-600/20 text-cyan-300 hover:text-white border border-cyan-500/30 cursor-pointer'
+                    }`}
+                >
+                  <Tv size={14} />
+                  <span>Add Web-series</span>
+                </button>
 
-            {/* Add Watchlist for Mobile */}
-            <button
-              onClick={() => {
-                setShowAddWatchlistModal(true);
-                setQuickActionsOpen(false);
-              }}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition bg-amber-600/20 text-amber-300 hover:text-white border border-amber-500/30 cursor-pointer"
-            >
-              <Bookmark size={14} />
-              <span>Add Watchlist</span>
-            </button>
+                {/* Add Watchlist for Mobile */}
+                <button
+                  onClick={() => {
+                    setQuickActionsOpen(false);
+                    if (requireWrite('add to watchlist')) setShowAddWatchlistModal(true);
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition bg-amber-600/20 text-amber-300 hover:text-white border border-amber-500/30 cursor-pointer"
+                >
+                  <Bookmark size={14} />
+                  <span>Add Watchlist</span>
+                </button>
+              </>
+            )}
 
             {/* 6. Stream Page Link */}
             <Link

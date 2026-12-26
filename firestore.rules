@@ -56,5 +56,33 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // WatchAnime RBAC Permissions & Audit Logs
+    // Managed strictly by trusted backend Admin APIs using Firebase Service Account.
+    // Users may read only their own permission document; no direct client writes allowed.
+    match /watchanimePermissions/{userId} {
+      allow read: if request.auth != null && (
+        request.auth.uid == userId
+        || request.auth.uid == 'myjsqwvDn5bugIr8W8oRiAtjpRJ3'
+        || (
+          exists(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid))
+          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.status == 'approved'
+          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.isAdmin == true
+        )
+      );
+      allow write: if false;
+    }
+
+    match /watchanimeAuditLogs/{logId} {
+      allow read: if request.auth != null && (
+        request.auth.uid == 'myjsqwvDn5bugIr8W8oRiAtjpRJ3'
+        || (
+          exists(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid))
+          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.status == 'approved'
+          && get(/databases/$(database)/documents/watchanimePermissions/$(request.auth.uid)).data.isAdmin == true
+        )
+      );
+      allow write: if false;
+    }
   }
 }

@@ -21,6 +21,7 @@ import {
 } from '../utils/localStore';
 import { slugify } from '../components/dashboard/utils/dashboardHelpers';
 import MediaCard from '../components/dashboard/cards/MediaCard';
+import AccessRouteGuard from '../components/auth/AccessRouteGuard';
 
 function CreateGroupContent() {
   const router = useRouter();
@@ -754,16 +755,18 @@ function CreateGroupContent() {
 
 export default function CreateGroupPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#07090e] flex flex-col justify-center items-center gap-3 text-white">
-          <div className="w-8 h-8 rounded-full border-2 border-purple-500 border-t-transparent animate-spin" />
-          <span className="text-xs uppercase tracking-widest text-gray-500 font-bold">Loading Group Manager...</span>
-        </div>
-      }
-    >
-      <CreateGroupContent />
-    </Suspense>
+    <AccessRouteGuard require="write" actionLabel="create or edit movie groups">
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#07090e] flex flex-col justify-center items-center gap-3 text-white">
+            <div className="w-8 h-8 rounded-full border-2 border-purple-500 border-t-transparent animate-spin" />
+            <span className="text-xs uppercase tracking-widest text-gray-500 font-bold">Loading Group Manager...</span>
+          </div>
+        }
+      >
+        <CreateGroupContent />
+      </Suspense>
+    </AccessRouteGuard>
   );
 }
 

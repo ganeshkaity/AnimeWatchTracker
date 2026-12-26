@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -181,6 +182,9 @@ async function markTokenInactive(docName, accessToken) {
 // ─── GET: Inspect Subscribed Devices ─────────────────────────────────────────
 
 export async function GET(req) {
+  const { errorResponse: __authErr } = await requireAccess(req, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId') || 'myjsqwvDn5bugIr8W8oRiAtjpRJ3';
@@ -217,6 +221,9 @@ export async function GET(req) {
 // ─── POST: Broadcast Push Notification to All Subscribed Devices ─────────────
 
 export async function POST(req) {
+  const { errorResponse: __authErr } = await requireAccess(req, { write: true });
+  if (__authErr) return __authErr;
+
   try {
     const body = await req.json();
     const {
