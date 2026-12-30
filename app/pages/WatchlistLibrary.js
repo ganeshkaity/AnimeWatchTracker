@@ -71,7 +71,7 @@ const SORT_OPTIONS = [
 
 export default function WatchlistLibrary() {
   const router = useRouter();
-  const { currentUser, requireWrite } = useAuth();
+  const { currentUser, requireWrite, canWrite } = useAuth();
 
   const [watchlist, setWatchlist] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -387,16 +387,18 @@ export default function WatchlistLibrary() {
           </div>
 
           {/* Action: Add to Watchlist */}
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-95 transition"
-            >
-              <Plus size={16} />
-              <span>Add</span>
-            </button>
-          </div>
+          {canWrite && (
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-95 transition"
+              >
+                <Plus size={16} />
+                <span>Add</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -600,14 +602,16 @@ export default function WatchlistLibrary() {
                 <p className="text-xs text-gray-400 leading-relaxed">
                   Start adding movies, web-series, anime, manga, and audio stories to keep track of what you want to watch next!
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-lg cursor-pointer transition"
-                >
-                  <Plus size={16} />
-                  <span>Add First Item</span>
-                </button>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(true)}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-lg cursor-pointer transition"
+                  >
+                    <Plus size={16} />
+                    <span>Add First Item</span>
+                  </button>
+                )}
               </>
             ) : (
               <>

@@ -1,21 +1,13 @@
 "use client";
 
-import React, { useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { POPULAR_LANGUAGES } from '../data/popularCategoriesData';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 function PopularLanguagesSection() {
   const router = useRouter();
-  const scrollRef = useRef(null);
-
-  const scroll = (direction) => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      scrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   return (
     <section id="popular-languages" className="space-y-3 dashboard-section-contain">
@@ -36,33 +28,11 @@ function PopularLanguagesSection() {
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          <div className="hidden sm:flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll left"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll right"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
         </div>
       </div>
 
       {/* Horizontal Slider */}
-      <div
-        ref={scrollRef}
-        className="flex items-start gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar py-1 scroll-smooth select-none"
-      >
+      <HorizontalScrollRow className="flex items-start gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar py-1 scroll-smooth select-none">
         {POPULAR_LANGUAGES.map((lang) => (
           <div
             key={lang.id}
@@ -100,7 +70,7 @@ function PopularLanguagesSection() {
             </div>
           </div>
         ))}
-      </div>
+      </HorizontalScrollRow>
     </section>
   );
 }

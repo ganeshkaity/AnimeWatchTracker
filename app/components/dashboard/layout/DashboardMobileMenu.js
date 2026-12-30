@@ -359,9 +359,10 @@ export default function DashboardMobileMenu({
                   <Link
                     href="/anime-image-search"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="w-full py-2 px-3 rounded-md text-xs font-bold bg-[#141720] hover:bg-[#1b1f2b] border border-white/15 text-neutral-100 flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="hover:text-[#7c5cff] p-2 rounded-xl hover:bg-white/5 flex items-center justify-between transition"
                   >
-                    <ImageIcon size={15} /> Search Anime by Image (trace.moe)
+                    <span className="flex items-center gap-2"><ImageIcon size={15} className="text-slate-300" /> Search Anime by Image</span>
+                    <span className="text-[10px] text-slate-400 font-medium">trace.moe</span>
                   </Link>
 
                   <button
@@ -394,89 +395,106 @@ export default function DashboardMobileMenu({
               {/* 3. Fast Media Actions (hidden when signed out or unapproved) */}
               {canShowMediaActions && (
               <div className="space-y-2.5">
-                <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Settings size={14} /> Quick Track & Actions
+                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5">
+                  <Settings size={13} className="text-slate-400" /> Quick Track &amp; Actions
                 </span>
 
-                <div className="grid grid-cols-1 gap-2">
+                <div className="grid grid-cols-1 gap-1.5">
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('add an anime')) setShowAddModal(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold btn-accent flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Plus size={15} /> Track Anime Folder
+                    <Plus size={14} className="text-[#a78bfa] shrink-0" />
+                    <span className="truncate">Track Anime Folder</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a movie')) setShowAddMovieModal(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-600 text-black flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Film size={15} /> Track Movie File
+                    <Film size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Track Movie File</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a web series')) setShowAddWebseriesModal(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-blue-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Tv size={15} /> Track Web-series Folder
+                    <Tv size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Track Web-series Folder</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('add a manga')) setShowAddMangaModal(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <BookOpen size={15} /> Track Manga Folder
+                    <BookOpen size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Track Manga Folder</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('add an audio story')) setShowAddAudioStoryModal(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-purple-600 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Headphones size={15} /> Track Audio Folder
+                    <Headphones size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Track Audio Folder</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (requireWrite('create a movie group')) router.push('/create-group'); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 text-white flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <FolderPlus size={15} /> Create Movie Group
+                    <FolderPlus size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Create Movie Group</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); router.push('/release-calendar'); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-[#7c5cff]/25 to-indigo-600/25 hover:from-[#7c5cff]/40 hover:to-indigo-600/40 border border-[#7c5cff]/40 text-purple-200 flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <CalendarDays size={15} /> Release Calendar
+                    <CalendarDays size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Release Calendar</span>
                   </button>
 
                   <Link
                     href="/anime-image-search"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="w-full py-2 px-3 rounded-md text-xs font-bold bg-[#141720] hover:bg-[#1b1f2b] border border-white/15 text-neutral-100 flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
                   >
-                    <ImageIcon size={15} /> Search Anime by Image (trace.moe)
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <ImageIcon size={14} className="text-slate-300 shrink-0" />
+                      <span className="truncate">Search Anime by Image</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 shrink-0">trace.moe</span>
                   </Link>
 
                   <button
                     type="button"
                     onClick={() => { setMobileMenuOpen(false); if (onOpenAchievements) onOpenAchievements(); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/30 text-yellow-300 flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Trophy size={15} /> Achievements &amp; Badges
+                    <Trophy size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Achievements &amp; Badges</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => { setMobileMenuOpen(false); setShowSettings(true); }}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/15 border border-white/10 text-white flex items-center justify-center gap-2 transition cursor-pointer"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      if (isAdmin) router.push('/admin/settings');
+                      else setShowSettings(true);
+                    }}
+                    className="w-full h-9 px-3 rounded-[4px] text-xs font-medium bg-[#0d1424] hover:bg-[#131d33] border border-white/10 hover:border-white/25 text-slate-100 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   >
-                    <Settings size={15} /> Settings & Player
+                    <Settings size={14} className="text-slate-300 shrink-0" />
+                    <span className="truncate">Settings &amp; Player</span>
                   </button>
                 </div>
               </div>

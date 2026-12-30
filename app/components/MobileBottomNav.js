@@ -18,6 +18,63 @@ export default function MobileBottomNav() {
   const pathname = usePathname() || '/';
   const { loading } = useAuth();
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const isVisibleElement = (el) => {
+      if (!el || el.nodeType !== 1) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return false;
+      }
+      if (style.pointerEvents === 'none') return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+
+    const detectOverlay = () => {
+      const navEl = document.querySelector('nav[aria-label="Mobile Navigation"]');
+      const candidates = document.querySelectorAll(
+        '[role="dialog"], [aria-modal="true"], [data-overlay-open="true"], .fixed.inset-0'
+      );
+      for (const el of candidates) {
+        if (navEl && (el === navEl || navEl.contains(el))) continue;
+        if (isVisibleElement(el)) {
+          setOverlayOpen(true);
+          return;
+        }
+      }
+      setOverlayOpen(false);
+    };
+
+    let rafId = null;
+    const scheduleDetect = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        detectOverlay();
+      });
+    };
+
+    detectOverlay();
+
+    const observer = new MutationObserver(scheduleDetect);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-overlay-open', 'aria-modal', 'role'],
+    });
+
+    window.addEventListener('resize', scheduleDetect);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener('resize', scheduleDetect);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -41,10 +98,11 @@ export default function MobileBottomNav() {
     };
   }, []);
 
-  // Hide during initial auth/boot loading, Ask AI modal open, adult/eporner routes, auth/admin routes, or immersive full-screen routes
+  // Hide during initial auth/boot loading, Ask AI modal open, any open modal/drawer/menu, adult/eporner routes, auth/admin routes, or immersive full-screen routes
   if (
     loading ||
     aiModalOpen ||
+    overlayOpen ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/signup') ||
     pathname.startsWith('/pending') ||
@@ -65,7 +123,7 @@ export default function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 pb-[env(safe-area-inset-bottom)] border-t border-white/15 bg-black/45 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_-8px_32px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.18)]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 pb-[env(safe-area-inset-bottom)] border-t border-white/15 bg-black/45 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_-8px_32px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.18)]"
       style={{
         background:
           'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 45%, rgba(10,10,14,0.72) 100%), rgba(8, 8, 12, 0.55)',

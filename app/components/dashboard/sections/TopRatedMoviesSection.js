@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useRef, useMemo, memo } from 'react';
-import { Star, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useMemo, memo } from 'react';
+import { Star, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import CachedImage from '../../../utils/imageCache';
 import { getEffectiveRating } from '../../../utils/ratingUtils';
 import { getLocalMovies } from '../../../utils/localStore';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 function TopRatedMoviesSection({
   movies = [],
@@ -15,15 +16,6 @@ function TopRatedMoviesSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const scrollRef = useRef(null);
-
-  const scrollRow = (direction) => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      scrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   // Top 20 highest rated movies from personal library
   const topMovies = useMemo(() => {
@@ -71,33 +63,11 @@ function TopRatedMoviesSection({
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          <div className="hidden sm:flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => scrollRow('left')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll left"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollRow('right')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll right"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
         </div>
       </div>
 
       {/* Horizontal Slider with cards matching top rated anime style + golden numerals */}
-      <div
-        ref={scrollRef}
-        className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-3 scroll-smooth select-none"
-      >
+      <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-3 scroll-smooth select-none">
         {topMovies.map((movie, idx) => {
           const coverImg = movie.posterUrl || movie.posterPath || (movie.thumbnailBase64 || null);
           const ratingObj = getEffectiveRating(movie);
@@ -143,7 +113,7 @@ function TopRatedMoviesSection({
             </div>
           );
         })}
-      </div>
+      </HorizontalScrollRow>
     </section>
   );
 }

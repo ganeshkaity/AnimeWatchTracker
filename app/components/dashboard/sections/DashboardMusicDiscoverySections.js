@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Disc3, ListMusic } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { ChevronRight, Disc3, ListMusic } from 'lucide-react';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 const MUSIC_APP_ORIGIN = 'https://ganeshspacemusics.vercel.app';
 const DASH_MUSIC_CACHE_KEY = 'gs_dashboard_music_cache_v2';
@@ -179,15 +180,6 @@ function CleanPlaylistCard({ item }) {
 }
 
 function HorizontalMusicRow({ id, title, viewAllHref = `${MUSIC_APP_ORIGIN}/`, loading, children }) {
-  const scrollRef = useRef(null);
-
-  const scroll = (dir) => {
-    if (!scrollRef.current) return;
-    const { scrollLeft, clientWidth } = scrollRef.current;
-    const delta = dir === 'left' ? -clientWidth * 0.75 : clientWidth * 0.75;
-    scrollRef.current.scrollTo({ left: scrollLeft + delta, behavior: 'smooth' });
-  };
-
   return (
     <section id={id} className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between gap-2">
@@ -207,37 +199,15 @@ function HorizontalMusicRow({ id, title, viewAllHref = `${MUSIC_APP_ORIGIN}/`, l
             <span>Explore</span>
             <ChevronRight size={14} />
           </a>
-
-          <div className="hidden sm:flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95"
-              title="Scroll left"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95"
-              title="Scroll right"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
         </div>
       </div>
 
       {loading ? (
         <CleanMusicSkeletonRow count={7} />
       ) : (
-        <div
-          ref={scrollRef}
-          className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar smooth-scroll-gpu pb-2 -mx-1 px-1"
-        >
+        <HorizontalScrollRow className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar smooth-scroll-gpu pb-2 -mx-1 px-1">
           {children}
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

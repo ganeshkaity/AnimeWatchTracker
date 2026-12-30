@@ -46,7 +46,7 @@ const SORT_OPTIONS = [
 
 export default function WebseriesLibrary() {
   const router = useRouter();
-  const { currentUser, requireWrite } = useAuth();
+  const { currentUser, requireWrite, canWrite } = useAuth();
 
   const [webseriesList, setWebseriesList] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -356,14 +356,16 @@ export default function WebseriesLibrary() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAddModal(true)}
-          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer active:scale-95"
-        >
-          <Plus size={15} />
-          <span>Add</span>
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer active:scale-95"
+          >
+            <Plus size={15} />
+            <span>Add</span>
+          </button>
+        )}
       </header>
 
       {/* ── Search & Controls Bar ───────────────────────────────────────────── */}
@@ -557,14 +559,14 @@ export default function WebseriesLibrary() {
               >
                 Reset Filters
               </button>
-            ) : (
+            ) : canWrite ? (
               <button
                 onClick={() => setShowAddModal(true)}
                 className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold cursor-pointer"
               >
                 Add Web-series
               </button>
-            )}
+            ) : null}
           </div>
         ) : (
           <>

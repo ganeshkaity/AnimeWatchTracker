@@ -1167,12 +1167,28 @@ function DashboardNavbar({
                           <span>Admin Panel</span>
                         </Link>
                         <Link
+                          href="/admin/manage"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-2 px-3.5 py-2 text-slate-200 hover:bg-white/[0.05] hover:text-white transition-colors"
+                        >
+                          <SlidersHorizontal size={14} className="text-slate-400" />
+                          <span>Manage Home</span>
+                        </Link>
+                        <Link
                           href="/admin/permissions"
                           onClick={() => setAccountMenuOpen(false)}
                           className="flex items-center gap-2 px-3.5 py-2 text-slate-200 hover:bg-white/[0.05] hover:text-white transition-colors"
                         >
                           <Lock size={14} className="text-slate-400" />
                           <span>Permissions</span>
+                        </Link>
+                        <Link
+                          href="/admin/settings"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-2 px-3.5 py-2 text-slate-200 hover:bg-white/[0.05] hover:text-white transition-colors"
+                        >
+                          <Settings size={14} className="text-slate-400" />
+                          <span>Settings</span>
                         </Link>
                       </div>
                     )}
@@ -1204,15 +1220,6 @@ function DashboardNavbar({
             </>
           )}
         </div>
-
-        {/* Settings Trigger */}
-        <button
-          onClick={() => setShowSettings(true)}
-          className="hidden md:flex w-8 h-8 items-center justify-center rounded-full nav-liquid-glass text-gray-200 hover:text-white cursor-pointer active:scale-95 shrink-0"
-          title="Settings"
-        >
-          <Settings size={15} />
-        </button>
 
         {/* Mobile Search Button */}
         <button
@@ -1263,6 +1270,7 @@ function DashboardNavbar({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.2 }}
+            data-overlay-open="true"
             className="absolute top-14 sm:top-16 right-3 sm:right-4 z-50 w-56 bg-[#0c101b] rounded-2xl p-4 shadow-2xl border border-white/15 flex flex-col gap-2.5 md:hidden"
           >
             <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Quick Actions</span>

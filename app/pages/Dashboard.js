@@ -19,6 +19,13 @@ import {
   getLocalWatchlist, setLocalWatchlist, upsertLocalWatchlist, deleteLocalWatchlist,
   addToDirtyQueue, getUserId, getVaultIdSet, isVaultReady
 } from '../utils/localStore';
+import { exportLibraryBackup } from '../utils/exportBackup';
+import {
+  DEFAULT_HOME_SECTIONS,
+  normalizeHomeSections,
+  readHomeSectionsCacheClient,
+  writeHomeSectionsCacheClient,
+} from '../lib/homeSections';
 import {
   Plus, Search, Settings, FolderOpen, Loader2, Play,
   Trash2, SlidersHorizontal, FileVideo, CheckCircle2, ImagePlus,
@@ -225,6 +232,30 @@ export default function Dashboard({ onSelectAnime }) {
   const [vaultReady, setVaultReady] = useState(() => (typeof window !== 'undefined' ? isVaultReady() : false));
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [homeSections, setHomeSections] = useState({ ...DEFAULT_HOME_SECTIONS });
+
+  useEffect(() => {
+    setHomeSections(readHomeSectionsCacheClient());
+    let active = true;
+    fetch('/api/home-sections', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success || !data.sections) return;
+        const normalized = normalizeHomeSections(data.sections);
+        setHomeSections(normalized);
+        writeHomeSectionsCacheClient(normalized);
+      })
+      .catch(() => {});
+
+    const handleSectionsUpdate = (e) => {
+      if (e?.detail) setHomeSections(normalizeHomeSections(e.detail));
+    };
+    window.addEventListener('home_sections_updated', handleSectionsUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener('home_sections_updated', handleSectionsUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     const syncVaultState = () => {
@@ -3661,161 +3692,7 @@ export default function Dashboard({ onSelectAnime }) {
     setExporting(true);
 
     try {
-      const uid = currentUser.uid;
-      const dateStr = new Date().toISOString().slice(0, 10);
-
-      const fetchSubcollectionDocs = async (parentCol, parentId, subCol) => {
-        try {
-          const snap = await getDocs(collection(db, 'users', uid, parentCol, parentId, subCol));
-          const list = [];
-          snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-          return list;
-        } catch {
-          return [];
-        }
-      };
-
-      const fetchCollection = async (colName) => {
-        try {
-          const snap = await getDocs(collection(db, 'users', uid, colName));
-          const list = [];
-          snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-          return list;
-        } catch {
-          return [];
-        }
-      };
-
-      const [
-        userProfileSnap,
-        animeDocs,
-        moviesDocs,
-        webseriesDocs,
-        watchlistDocs,
-        mangasDocs,
-        audioStoriesDocs,
-        notesDocs,
-        movieGroupsDocs,
-        weeklyScheduleDocs,
-        settingsDocs,
-      ] = await Promise.all([
-        getDoc(doc(db, 'users', uid)).catch(() => null),
-        fetchCollection('anime'),
-        fetchCollection('movies'),
-        fetchCollection('webseries'),
-        fetchCollection('watchlist'),
-        fetchCollection('mangas'),
-        fetchCollection('audioStories'),
-        fetchCollection('notes'),
-        fetchCollection('movieGroups'),
-        fetchCollection('weeklySchedule'),
-        fetchCollection('settings'),
-      ]);
-
-      // Fetch nested subcollections in parallel
-      const [animeWithEps, webseriesWithEps, mangasWithChapters, audiosWithTracks] = await Promise.all([
-        Promise.all(
-          animeDocs.map(async (anime) => ({
-            ...anime,
-            episodes: await fetchSubcollectionDocs('anime', anime.id, 'episodes'),
-          }))
-        ),
-        Promise.all(
-          webseriesDocs.map(async (ws) => ({
-            ...ws,
-            episodes: await fetchSubcollectionDocs('webseries', ws.id, 'episodes'),
-          }))
-        ),
-        Promise.all(
-          mangasDocs.map(async (mg) => ({
-            ...mg,
-            chapters: await fetchSubcollectionDocs('mangas', mg.id, 'chapters'),
-          }))
-        ),
-        Promise.all(
-          audioStoriesDocs.map(async (au) => ({
-            ...au,
-            tracks: await fetchSubcollectionDocs('audioStories', au.id, 'tracks'),
-          }))
-        ),
-      ]);
-
-      if (exportFormat === 'json') {
-        const fullBackup = {
-          exportedAt: new Date().toISOString(),
-          userId: uid,
-          profile: userProfileSnap?.exists() ? userProfileSnap.data() : null,
-          anime: animeWithEps,
-          movies: moviesDocs,
-          webseries: webseriesWithEps,
-          watchlist: watchlistDocs,
-          mangas: mangasWithChapters,
-          audioStories: audiosWithTracks,
-          notes: notesDocs,
-          movieGroups: movieGroupsDocs,
-          weeklySchedule: weeklyScheduleDocs,
-          settings: settingsDocs,
-        };
-        const jsonContent = JSON.stringify(fullBackup, null, 2);
-        const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `ganeshspace_full_backup_${dateStr}.json`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      } else {
-        const esc = (val) => {
-          if (val === null || val === undefined) return '';
-          const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-          if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-            return '"' + str.replace(/"/g, '""') + '"';
-          }
-          return str;
-        };
-        const rows = [['Category', 'ID', 'Title', 'Status', 'ProgressPercent', 'Rating', 'Year', 'ItemCount', 'UpdatedAt']];
-
-        for (const a of animeWithEps) {
-          rows.push([esc('Anime'), esc(a.id), esc(a.title), esc(a.status || ''), esc(a.progressPercent || 0), esc(a.rating || ''), esc(a.year || ''), esc(a.episodes?.length || a.episodeCount || 0), esc(a.updatedAt || a.lastOpenedAt || '')]);
-        }
-        for (const m of moviesDocs) {
-          rows.push([esc('Movie'), esc(m.id), esc(m.title), esc(m.watchStatus || (m.watched ? 'Completed' : '')), esc(m.watchProgress || (m.watched ? 100 : 0)), esc(m.rating || ''), esc(m.year || ''), esc(1), esc(m.updatedAt || m.lastWatchedAt || '')]);
-        }
-        for (const w of webseriesWithEps) {
-          rows.push([esc('WebSeries'), esc(w.id), esc(w.title), esc(w.watchStatus || ''), esc(w.progressPercent || 0), esc(w.rating || ''), esc(w.year || ''), esc(w.episodes?.length || w.episodeCount || 0), esc(w.updatedAt || w.lastWatchedAt || '')]);
-        }
-        for (const wl of watchlistDocs) {
-          rows.push([esc('Watchlist'), esc(wl.id), esc(wl.title || wl.name), esc(wl.status || ''), esc(wl.progressPercent || 0), esc(wl.rating || ''), esc(wl.year || ''), esc(1), esc(wl.updatedAt || wl.addedAt || '')]);
-        }
-        for (const mg of mangasWithChapters) {
-          rows.push([esc('Manga'), esc(mg.id), esc(mg.title), esc(mg.status || ''), esc(mg.progressPercent || 0), esc(mg.rating || ''), esc(mg.year || ''), esc(mg.chapters?.length || mg.totalChapters || 0), esc(mg.updatedAt || mg.createdAt || '')]);
-        }
-        for (const au of audiosWithTracks) {
-          rows.push([esc('AudioStory'), esc(au.id), esc(au.title), esc(au.status || ''), esc(au.progressPercent || 0), esc(''), esc(''), esc(au.tracks?.length || au.totalTracks || 0), esc(au.updatedAt || au.createdAt || '')]);
-        }
-        for (const nt of notesDocs) {
-          rows.push([esc('Note'), esc(nt.id), esc(nt.title || 'Note'), esc(''), esc(''), esc(''), esc(''), esc(1), esc(nt.updatedAt || nt.createdAt || '')]);
-        }
-        for (const gr of movieGroupsDocs) {
-          rows.push([esc('MovieGroup'), esc(gr.id), esc(gr.name || gr.title), esc(''), esc(''), esc(''), esc(''), esc(gr.movieIds?.length || 0), esc(gr.updatedAt || gr.createdAt || '')]);
-        }
-        for (const sch of weeklyScheduleDocs) {
-          rows.push([esc('WeeklySchedule'), esc(sch.id), esc(sch.id), esc(''), esc(''), esc(''), esc(''), esc(sch.slots ? Object.values(sch.slots).flat().length : 0), esc(sch.updatedAt || '')]);
-        }
-
-        const csvContent = rows.map(r => r.join(',')).join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `ganeshspace_full_backup_${dateStr}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      }
+      await exportLibraryBackup({ uid: currentUser.uid, format: exportFormat });
     } catch (err) {
       console.error(err);
       alert('Export failed: ' + err.message);
@@ -4322,153 +4199,179 @@ export default function Dashboard({ onSelectAnime }) {
       {/* MAIN BODY LAYOUT */}
       <main className="relative flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-7 md:space-y-8">
         {/* Category Jump Cards */}
-        <MediaCategoriesBar
-          animesCount={animes.length}
-          moviesCount={movies.length}
-          webseriesCount={webseriesList.length}
-          mangasCount={mangas.length}
-          audioStoriesCount={audioStories.length}
-          watchlistCount={watchlist.length}
-          onSectionJump={handleSectionJump}
-        />
+        {homeSections.categories && (
+          <MediaCategoriesBar
+            animesCount={animes.length}
+            moviesCount={movies.length}
+            webseriesCount={webseriesList.length}
+            mangasCount={mangas.length}
+            audioStoriesCount={audioStories.length}
+            watchlistCount={watchlist.length}
+            onSectionJump={handleSectionJump}
+          />
+        )}
 
         {/* This Week Schedule Preview */}
-        <ThisWeekSection />
+        {homeSections.thisWeek && <ThisWeekSection />}
 
         {/* Continue Watching */}
-        <ContinueWatchingSection
-          continueWatchingList={continueWatchingList}
-          isLoading={isContinueLoading}
-          onSelectAnime={onSelectAnime}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.continueWatching && (
+          <ContinueWatchingSection
+            continueWatchingList={continueWatchingList}
+            isLoading={isContinueLoading}
+            onSelectAnime={onSelectAnime}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Movies */}
-        <MoviesSection
-          sortedMovies={sortedMovies}
-          moviesCount={movies.length}
-          loadingMovies={loadingMovies}
-          setShowAddMovieModal={setShowAddMovieModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.movies && (
+          <MoviesSection
+            sortedMovies={sortedMovies}
+            moviesCount={movies.length}
+            loadingMovies={loadingMovies}
+            setShowAddMovieModal={setShowAddMovieModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Anime */}
-        <AnimeSection
-          topTrackedAnimes={topTrackedAnimes}
-          animesCount={animes.length}
-          loading={loading}
-          isOffline={isOffline}
-          onSelectAnime={onSelectAnime}
-          setShowAddModal={setShowAddModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.anime && (
+          <AnimeSection
+            topTrackedAnimes={topTrackedAnimes}
+            animesCount={animes.length}
+            loading={loading}
+            isOffline={isOffline}
+            onSelectAnime={onSelectAnime}
+            setShowAddModal={setShowAddModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Webseries */}
-        <WebseriesSection
-          sortedWebseries={sortedWebseries}
-          webseriesCount={webseriesList.length}
-          loadingWebseries={loadingWebseries}
-          setShowAddWebseriesModal={setShowAddWebseriesModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.webseries && (
+          <WebseriesSection
+            sortedWebseries={sortedWebseries}
+            webseriesCount={webseriesList.length}
+            loadingWebseries={loadingWebseries}
+            setShowAddWebseriesModal={setShowAddWebseriesModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Manga */}
-        <MangaSection
-          sortedMangas={sortedMangas}
-          loadingManga={loadingManga}
-          setShowAddMangaModal={setShowAddMangaModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.manga && (
+          <MangaSection
+            sortedMangas={sortedMangas}
+            loadingManga={loadingManga}
+            setShowAddMangaModal={setShowAddMangaModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Audio Stories */}
-        <AudioStoriesSection
-          sortedAudioStories={sortedAudioStories}
-          loadingAudioStories={loadingAudioStories}
-          setShowAddAudioStoryModal={setShowAddAudioStoryModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.audioStories && (
+          <AudioStoriesSection
+            sortedAudioStories={sortedAudioStories}
+            loadingAudioStories={loadingAudioStories}
+            setShowAddAudioStoryModal={setShowAddAudioStoryModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Watchlist */}
-        <WatchlistSection
-          sortedWatchlist={sortedWatchlist}
-          watchlistCount={watchlist.length}
-          loadingWatchlist={loadingWatchlist}
-          setShowAddWatchlistModal={setShowAddWatchlistModal}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.watchlist && (
+          <WatchlistSection
+            sortedWatchlist={sortedWatchlist}
+            watchlistCount={watchlist.length}
+            loadingWatchlist={loadingWatchlist}
+            setShowAddWatchlistModal={setShowAddWatchlistModal}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Top Rated Anime */}
-        <TopRatedMasterpiecesSection
-          lazyTopRatedRef={lazyTopRatedRef}
-          loadingTopRated={loading && animes.length === 0}
-          hasScrolledToTopRated={hasScrolledToTopRated}
-          topRatedWithLibrary={topRatedWithLibrary}
-          onSelectAnime={onSelectAnime}
-          handleAddAnimeToLibrary={handleAddAnimeToLibrary}
-        />
+        {homeSections.topRatedAnime && (
+          <TopRatedMasterpiecesSection
+            lazyTopRatedRef={lazyTopRatedRef}
+            loadingTopRated={loading && animes.length === 0}
+            hasScrolledToTopRated={hasScrolledToTopRated}
+            topRatedWithLibrary={topRatedWithLibrary}
+            onSelectAnime={onSelectAnime}
+            handleAddAnimeToLibrary={handleAddAnimeToLibrary}
+          />
+        )}
 
         {/* Top Rated Movies (Image 2 style) */}
-        <TopRatedMoviesSection
-          movies={movies}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.topRatedMovies && (
+          <TopRatedMoviesSection
+            movies={movies}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
 
         {/* Popular Languages (Image 1 & 2) */}
-        <PopularLanguagesSection />
+        {homeSections.popularLanguages && <PopularLanguagesSection />}
 
         {/* Popular Genres (Image 1 & 3) */}
-        <PopularGenresSection />
+        {homeSections.popularGenres && <PopularGenresSection />}
 
         {/* You May Like & Hot Playlists (20 Music Items Each) */}
-        <DashboardMusicDiscoverySections />
+        {homeSections.musicDiscovery && <DashboardMusicDiscoverySections />}
 
         {/* Upcoming Movies & Animes (10 items each, refreshed daily) */}
-        <UpcomingMoviesSection
-          onSelectUpcomingMovie={handleSelectUpcomingMovie}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-        />
-        <UpcomingAnimesSection
-          onSelectUpcomingAnime={handleSelectUpcomingAnime}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-        />
+        {homeSections.upcomingMovies && (
+          <UpcomingMoviesSection
+            onSelectUpcomingMovie={handleSelectUpcomingMovie}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+          />
+        )}
+        {homeSections.upcomingAnimes && (
+          <UpcomingAnimesSection
+            onSelectUpcomingAnime={handleSelectUpcomingAnime}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+          />
+        )}
 
         {/* Endless Scroll Genre Sections (Requirement 5 & Image 4) */}
-        <EndlessGenreSections
-          movies={visibleMovies}
-          animes={visibleAnimes}
-          webseriesList={visibleWebseries}
-          onSelectAnime={onSelectAnime}
-          handleCardMouseEnter={handleCardMouseEnter}
-          handleCardMouseLeave={handleCardMouseLeave}
-          activeMobileMenu={activeMobileMenu}
-          setActiveMobileMenu={setActiveMobileMenu}
-        />
+        {homeSections.endlessGenres && (
+          <EndlessGenreSections
+            movies={visibleMovies}
+            animes={visibleAnimes}
+            webseriesList={visibleWebseries}
+            onSelectAnime={onSelectAnime}
+            handleCardMouseEnter={handleCardMouseEnter}
+            handleCardMouseLeave={handleCardMouseLeave}
+            activeMobileMenu={activeMobileMenu}
+            setActiveMobileMenu={setActiveMobileMenu}
+          />
+        )}
       </main>
 
       {/* Footer */}

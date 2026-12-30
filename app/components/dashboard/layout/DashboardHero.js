@@ -367,7 +367,7 @@ function DashboardHero({
                           setShowAddModal(true);
                         }
                       }}
-                      className="px-3.5 py-1.5 md:px-6 md:py-2.5 rounded-full font-bold text-[10px] md:text-xs uppercase tracking-wider bg-gradient-to-r from-pink-500 to-[#a855f7] hover:brightness-110 text-white flex items-center gap-1.5 md:gap-2 cursor-pointer shadow-lg shadow-pink-500/20 transition-all duration-300"
+                      className="px-3.5 py-1.5 md:px-6 md:py-2.5 rounded-full font-extrabold text-[10px] md:text-xs uppercase tracking-wider bg-white hover:bg-neutral-200 text-black flex items-center gap-1.5 md:gap-2 cursor-pointer shadow-md transition-colors duration-200"
                     >
                       <Play size={13} fill="currentColor" />
                       <span>Watch Now</span>

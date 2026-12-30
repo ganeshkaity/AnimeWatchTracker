@@ -1,7 +1,7 @@
-import React, { useRef } from 'react';
-import { Star, ChevronLeft, ChevronRight } from 'lucide-react';
+import React from 'react';
 import TopRatedMasterpieceCard from '../cards/TopRatedMasterpieceCard';
 import TopRatedSkeleton from '../skeletons/TopRatedSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 function TopRatedMasterpiecesSection({
   lazyTopRatedRef,
@@ -11,16 +11,6 @@ function TopRatedMasterpiecesSection({
   onSelectAnime,
   handleAddAnimeToLibrary,
 }) {
-  const localTopRatedScrollRef = useRef(null);
-
-  const scrollLocalTopRated = (direction) => {
-    if (localTopRatedScrollRef.current) {
-      const { scrollLeft, clientWidth } = localTopRatedScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      localTopRatedScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
-
   const isLoading = !hasScrolledToTopRated || loadingTopRated;
 
   return (
@@ -33,26 +23,6 @@ function TopRatedMasterpiecesSection({
             </h2>
           </div>
         </div>
-
-        {/* Arrow navigation controls */}
-        <div className="hidden sm:flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => scrollLocalTopRated('left')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-            title="Scroll Top Rated Left"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollLocalTopRated('right')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-            title="Scroll Top Rated Right"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
       </div>
 
       {isLoading ? (
@@ -62,10 +32,7 @@ function TopRatedMasterpiecesSection({
           No top-rated anime in your library yet.
         </div>
       ) : (
-        <div
-          ref={localTopRatedScrollRef}
-          className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-3 scroll-smooth select-none"
-        >
+        <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-3 scroll-smooth select-none">
           {topRatedWithLibrary.map((show, idx) => (
             <TopRatedMasterpieceCard
               key={`top-${show.id}-${idx}`}
@@ -77,7 +44,7 @@ function TopRatedMasterpiecesSection({
               }}
             />
           ))}
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

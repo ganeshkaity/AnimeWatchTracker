@@ -99,7 +99,7 @@ export function naturalChapterSort(a, b, ascending = true) {
 
 export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
   const router = useRouter();
-  const { currentUser, requireWrite, requireWatch } = useAuth();
+  const { currentUser, requireWrite, requireWatch, canWrite } = useAuth();
   const { isOffline } = useOffline();
 
   const [manga, setManga] = useState(null);
@@ -1954,7 +1954,8 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
           </h1>
         </div>
 
-        {/* Desktop Navigation Actions */}
+        {/* Desktop Navigation Actions (writers/admins only) */}
+        {canWrite && (
         <div className="hidden md:flex items-center gap-2">
           {/* Sync with DB Button */}
           <button
@@ -2020,6 +2021,7 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
             <span>File Manager</span>
           </button>
         </div>
+        )}
 
         {/* Mobile Hamburger Menu Toggle Button */}
         <div className="flex md:hidden items-center shrink-0">
@@ -2217,12 +2219,14 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
               PDF Manga
             </div>
 
-            <button
-              onClick={openEditModal}
-              className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5 text-xs font-bold text-white cursor-pointer"
-            >
-              <Edit3 size={14} /> Change Cover
-            </button>
+            {canWrite && (
+              <button
+                onClick={openEditModal}
+                className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5 text-xs font-bold text-white cursor-pointer"
+              >
+                <Edit3 size={14} /> Change Cover
+              </button>
+            )}
           </div>
 
           {/* Details Column */}
@@ -2233,12 +2237,14 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
                   <span className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-[10px] font-extrabold text-purple-300 border border-purple-500/30">
                     PDF Manga
                   </span>
-                  <button
-                    onClick={openEditModal}
-                    className="text-[10px] font-bold text-purple-300 hover:text-white flex items-center gap-1 transition px-2 py-0.5 rounded-md bg-white/10 border border-white/10 cursor-pointer"
-                  >
-                    <Edit3 size={11} /> Change Cover
-                  </button>
+                  {canWrite && (
+                    <button
+                      onClick={openEditModal}
+                      className="text-[10px] font-bold text-purple-300 hover:text-white flex items-center gap-1 transition px-2 py-0.5 rounded-md bg-white/10 border border-white/10 cursor-pointer"
+                    >
+                      <Edit3 size={11} /> Change Cover
+                    </button>
+                  )}
                 </div>
                 {manga?.logoUrl ? (
                   <div className="h-14 sm:h-16 flex items-center mb-1">
@@ -2285,13 +2291,13 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
               </p>
             )}
 
-            {/* Genres */}
+            {/* Genres (single horizontal scrollable row, no scrollbar) */}
             {manga?.genres && manga.genres.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
                 {(Array.isArray(manga.genres) ? manga.genres : [manga.genres]).map((g, i) => (
                   <span
                     key={i}
-                    className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 text-[11px] font-semibold"
+                    className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 text-[11px] font-semibold shrink-0"
                   >
                     {g}
                   </span>
@@ -2355,14 +2361,16 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={openFileManagerModal}
-                className="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition cursor-pointer"
-              >
-                <FolderTree size={15} className="text-cyan-400" />
-                <span>File Manager</span>
-              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openFileManagerModal}
+                  className="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition cursor-pointer"
+                >
+                  <FolderTree size={15} className="text-cyan-400" />
+                  <span>File Manager</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2494,53 +2502,79 @@ export default function MangaDetail({ mangaId, onBack, onReadChapter }) {
           )}
         </AnimatePresence>
 
-        {/* ── Manage Folder Accordion (Quick Rescan) ─────────────────────────── */}
-        <div className="glass-panel p-5 rounded-2xl border border-white/10 space-y-3">
+        {/* ── Manage Folder Section (Admins / Writers only) ─────────────────────────── */}
+        {canWrite && (
+        <div className="rounded-[4px] border border-white/10 bg-[#0b1120] overflow-hidden">
           <button
             type="button"
             onClick={() => setManageFolderExpanded(!manageFolderExpanded)}
-            className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-purple-300 hover:text-white transition cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em] text-white hover:bg-white/[0.02] transition-colors cursor-pointer"
           >
-            <span className="flex items-center gap-2">
-              <RefreshCw size={16} className="text-purple-400" />
-              <span>Rescan Manga Folder Directory</span>
+            <span className="flex items-center gap-2 min-w-0">
+              <FolderTree size={15} className="text-[#7c5cff] shrink-0" />
+              <span className="truncate">Manage Folder</span>
+              <span className="text-[10px] font-mono text-slate-400 normal-case tracking-normal shrink-0">
+                {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
+              </span>
             </span>
-            {manageFolderExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            {manageFolderExpanded ? <ChevronUp size={15} className="text-slate-400 shrink-0" /> : <ChevronDown size={15} className="text-slate-400 shrink-0" />}
           </button>
 
           {manageFolderExpanded && (
-            <div className="pt-3 border-t border-white/10 space-y-3 text-xs">
-              <p className="text-gray-400">
-                Added new PDF files or chapters to this directory? Click rescan to check for changes and choose your sync options.
-              </p>
+            <div className="border-t border-white/10">
+              {manga?.folderPath && (
+                <div className="px-4 py-2.5 border-b border-white/[0.06] bg-[#080d18]/60 flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                  <Folder size={12} className="text-slate-500 shrink-0" />
+                  <span className="truncate">{manga.folderPath}</span>
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleRescanFolder}
-                  disabled={rescanStatus === 'scanning' || rescanStatus === 'applying'}
-                  className="px-4 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-300 hover:text-white font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw size={14} className={rescanStatus === 'scanning' || rescanStatus === 'applying' ? 'animate-spin' : ''} />
-                  <span>{rescanStatus === 'scanning' ? 'Scanning...' : 'Rescan Folder'}</span>
-                </button>
+              <div className="p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRescanFolder}
+                    disabled={rescanStatus === 'scanning' || rescanStatus === 'applying'}
+                    className="w-full p-3 rounded-[4px] bg-[#080d18] hover:bg-[#101829] border border-white/10 hover:border-white/25 text-left flex items-start gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="w-7 h-7 rounded-[4px] bg-[#7c5cff]/15 border border-[#7c5cff]/30 flex items-center justify-center shrink-0 mt-0.5">
+                      <RefreshCw size={14} className={`text-[#a78bfa] ${rescanStatus === 'scanning' || rescanStatus === 'applying' ? 'animate-spin' : ''}`} />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-white block leading-tight">
+                        {rescanStatus === 'scanning' ? 'Scanning...' : 'Rescan Folder'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block leading-snug mt-0.5 truncate">
+                        Check for added or removed PDFs
+                      </span>
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={openFileManagerModal}
-                  className="px-4 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 hover:text-white font-bold flex items-center gap-2 transition cursor-pointer"
-                >
-                  <FolderTree size={14} />
-                  <span>Open Full File Manager</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={openFileManagerModal}
+                    className="w-full p-3 rounded-[4px] bg-[#080d18] hover:bg-[#101829] border border-white/10 hover:border-white/25 text-left flex items-start gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <div className="w-7 h-7 rounded-[4px] bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0 mt-0.5">
+                      <FolderOpen size={14} className="text-cyan-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-white block leading-tight">Browse &amp; Edit Files</span>
+                      <span className="text-[11px] text-slate-400 block leading-snug mt-0.5 truncate">
+                        Manage chapters &amp; subfolders
+                      </span>
+                    </div>
+                  </button>
+                </div>
 
                 {rescanMessage && !showRescanModal && (
-                  <span className="text-xs font-semibold text-purple-300">{rescanMessage}</span>
+                  <p className="text-xs font-medium text-purple-300">{rescanMessage}</p>
                 )}
               </div>
             </div>
           )}
         </div>
+        )}
 
         {/* ── Chapter Catalog Section ────────────────────────────────────────── */}
         <section className="space-y-4">

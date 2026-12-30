@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Tv, ChevronRight, ChevronLeft, Plus } from 'lucide-react';
+import { Tv, ChevronRight, Plus } from 'lucide-react';
 import MediaCard from '../cards/MediaCard';
 import MediaRowSkeleton from '../skeletons/MediaRowSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 function WebseriesSection({
   sortedWebseries = [],
@@ -15,15 +16,6 @@ function WebseriesSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const webseriesScrollRef = useRef(null);
-
-  const scrollWebseries = (direction) => {
-    if (webseriesScrollRef.current) {
-      const { scrollLeft, clientWidth } = webseriesScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      webseriesScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   return (
     <section id="webseries" className="space-y-4 scroll-mt-24 dashboard-section-contain">
@@ -46,27 +38,6 @@ function WebseriesSection({
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          {sortedWebseries.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollWebseries('left')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll left"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollWebseries('right')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll right"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -93,10 +64,7 @@ function WebseriesSection({
           </button>
         </div>
       ) : (
-        <div
-          ref={webseriesScrollRef}
-          className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth"
-        >
+        <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth">
           {sortedWebseries.slice(0, 10).map((series) => {
             const isWatched = Boolean(series.watched || series.isWatched || series.watchStatus === 'Completed' || (series.progressPercent && series.progressPercent >= 100));
             const pct = series.progressPercent || 0;
@@ -145,7 +113,7 @@ function WebseriesSection({
               </div>
             </div>
           )}
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

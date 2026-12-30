@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Headphones, ChevronRight, ChevronLeft, Plus } from 'lucide-react';
+import { Headphones, Plus } from 'lucide-react';
 import MediaCard from '../cards/MediaCard';
 import MediaRowSkeleton from '../skeletons/MediaRowSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 import { getDeterministicRating } from '../utils/dashboardHelpers';
 
 function AudioStoriesSection({
@@ -15,15 +16,6 @@ function AudioStoriesSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const audioStoryScrollRef = useRef(null);
-
-  const scrollAudioStory = (direction) => {
-    if (audioStoryScrollRef.current) {
-      const { scrollLeft, clientWidth } = audioStoryScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      audioStoryScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   return (
     <section id="audios" className="space-y-4 scroll-mt-24 dashboard-section-contain">
@@ -35,29 +27,6 @@ function AudioStoriesSection({
               <h2 className="text-xl font-extrabold tracking-wide text-white">Audio Stories</h2>
             </div>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {sortedAudioStories.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollAudioStory('left')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll left"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollAudioStory('right')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll right"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -84,10 +53,7 @@ function AudioStoriesSection({
           </button>
         </div>
       ) : (
-        <div
-          ref={audioStoryScrollRef}
-          className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth"
-        >
+        <HorizontalScrollRow className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth">
           {sortedAudioStories.map((s) => {
             const isWatched = Boolean(s.isWatched || s.progressPercent === 100 || s.status === 'completed');
             const pct = Number(s.progressPercent || 0);
@@ -117,7 +83,7 @@ function AudioStoriesSection({
               />
             );
           })}
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

@@ -26,6 +26,7 @@ import MediaCard from '../components/dashboard/cards/MediaCard';
 import { toFanartBigPreview, toFanartFull } from '../lib/fanartUtils';
 import EditWebseriesModal from '../components/EditWebseriesModal';
 import AssignEpisodesModal from '../components/AssignEpisodesModal';
+import ManageFolderTools from '../components/ManageFolderTools';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
 import AskAiWidget from '../components/AskAiWidget';
 import { buildMediaProgressContext } from '../utils/aiConversations';
@@ -187,7 +188,7 @@ function GalleryImageCard({
 
 export default function WebseriesDetail({ seriesId, onBack }) {
   const router = useRouter();
-  const { currentUser, requireWrite, requireWatch } = useAuth();
+  const { currentUser, requireWrite, requireWatch, canWrite } = useAuth();
   const userId = currentUser?.uid || getUserId();
 
   const [series, setSeries] = useState(() => {
@@ -1328,6 +1329,44 @@ export default function WebseriesDetail({ seriesId, onBack }) {
     }
   };
 
+  const handleSaveIntroOutro = useCallback(async (updates) => {
+    if (!requireWrite('edit intro and outro timestamps')) return;
+    if (!Array.isArray(updates) || updates.length === 0) return;
+    const map = new Map(updates.map((u) => [u.id, u]));
+    const nextEps = episodes.map((ep) => {
+      const u = map.get(ep.id);
+      if (!u) return ep;
+      return {
+        ...ep,
+        introStart: u.introStart,
+        introEnd: u.introEnd,
+        outroStart: u.outroStart,
+        outroEnd: u.outroEnd,
+        outroSkipToNext: u.outroSkipToNext !== false,
+        customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    setEpisodes(nextEps);
+    setLocalWebseriesEpisodes(seriesId, nextEps);
+    const targetUid = getUserId();
+    if (db && targetUid) {
+      const batch = writeBatch(db);
+      for (const u of updates) {
+        batch.update(doc(db, 'users', targetUid, 'webseries', seriesId, 'episodes', u.id), {
+          introStart: u.introStart,
+          introEnd: u.introEnd,
+          outroStart: u.outroStart,
+          outroEnd: u.outroEnd,
+          outroSkipToNext: u.outroSkipToNext !== false,
+          customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      await batch.commit();
+    }
+  }, [episodes, seriesId, requireWrite]);
+
   if (loading || !series) {
     return (
       <div className="min-h-screen bg-[#07090f] text-white flex flex-col items-center justify-center gap-3">
@@ -1370,7 +1409,8 @@ export default function WebseriesDetail({ seriesId, onBack }) {
           <span>Dashboard</span>
         </button>
 
-        {/* Desktop Action Buttons (sm and above) */}
+        {/* Desktop Action Buttons (sm and above — writers/admins only) */}
+        {canWrite && (
         <div className="hidden sm:flex items-center gap-2">
           <button
             type="button"
@@ -1414,8 +1454,10 @@ export default function WebseriesDetail({ seriesId, onBack }) {
             <Trash2 size={15} />
           </button>
         </div>
+        )}
 
-        {/* Mobile Hamburger Menu Button (mobile only) */}
+        {/* Mobile Hamburger Menu Button (writers/admins only) */}
+        {canWrite && (
         <div className="flex sm:hidden items-center gap-2">
           <button
             type="button"
@@ -1427,6 +1469,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
             <Menu size={18} />
           </button>
         </div>
+        )}
       </header>
 
       {/* ── Hero Content (Poster + Details - Image 1 exact UI) ── */}
@@ -1555,13 +1598,13 @@ export default function WebseriesDetail({ seriesId, onBack }) {
               </div>
             </div>
 
-            {/* Genres with pipes */}
+            {/* Genres with pipes (single horizontal scrollable row, no scrollbar) */}
             {Array.isArray(series.genres) && series.genres.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-nowrap items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
                 {series.genres.map((g) => (
                   <span
                     key={g}
-                    className="px-3 py-0.5 text-gray-300 text-xs font-semibold"
+                    className="px-3 py-0.5 text-gray-300 text-xs font-semibold shrink-0"
                   >
                     | {g}
                   </span>
@@ -1569,83 +1612,85 @@ export default function WebseriesDetail({ seriesId, onBack }) {
               </div>
             )}
 
-            {/* ── Action Buttons Area (Matching Image 1) ── */}
+            {/* ── Action Buttons Area (Resume + Watch Trailer stay on one row even on mobile) ── */}
             <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                {/* Primary Button */}
-                <div className="flex items-center rounded-2xl overflow-hidden shadow-lg shadow-amber-500/20 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 transition">
-                  <button
-                    type="button"
-                    onClick={() => handlePlayEpisode(nextPlayableEp || episodes[0])}
-                    className="px-5 py-2.5 sm:px-6 sm:py-3 text-black font-extrabold text-sm flex items-center gap-2 cursor-pointer active:scale-95 transition"
-                  >
-                    <Play size={18} fill="currentColor" />
-                    <span>
-                      {resumeEp
-                        ? `Resume from ${formatTime(resumeEp.lastPositionSeconds)}`
-                        : isCompleted
-                        ? 'Watch Again'
-                        : nextPlayableEp
-                        ? `Play Next (${nextPlayableEp.title || `Episode ${nextPlayableEp.episodeNumber}`})`
-                        : 'Play Series'}
-                    </span>
-                  </button>
-
-                  {/* Dropdown Chevron */}
-                  <div className="relative">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <div className="flex flex-nowrap items-center gap-2 sm:gap-2.5 max-w-full">
+                  {/* Primary Button */}
+                  <div className="relative flex items-center rounded-[4px] shadow-lg shadow-amber-500/20 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 transition shrink-0">
                     <button
                       type="button"
-                      onClick={() => setShowDropdownResume(prev => !prev)}
-                      className="px-2.5 py-2.5 sm:py-3 border-l border-black/20 text-black/80 hover:text-black hover:bg-black/10 transition cursor-pointer"
-                      title="Episode quick jump"
+                      onClick={() => handlePlayEpisode(nextPlayableEp || episodes[0])}
+                      className="h-10 sm:h-11 rounded-l-[4px] px-3.5 sm:px-5 text-black font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer active:scale-95 transition"
                     >
-                      <ChevronDown size={17} />
+                      <Play size={16} fill="currentColor" className="shrink-0" />
+                      <span>
+                        {resumeEp
+                          ? `Resume (${formatTime(resumeEp.lastPositionSeconds)})`
+                          : isCompleted
+                          ? 'Watch Again'
+                          : nextPlayableEp
+                          ? `Play E${nextPlayableEp.episodeNumber || 1}`
+                          : 'Play Series'}
+                      </span>
                     </button>
 
-                    {showDropdownResume && (
-                      <div className="absolute top-full left-0 mt-2 w-64 bg-[#0d121f] border border-white/15 rounded-2xl shadow-2xl p-2 z-40 space-y-1">
-                        <div className="text-[10px] font-bold text-gray-400 px-2 py-1 uppercase">
-                          Quick Jump
+                    {/* Dropdown Chevron */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowDropdownResume(prev => !prev)}
+                        className="h-10 sm:h-11 rounded-r-[4px] px-2.5 border-l border-black/20 text-black/80 hover:text-black hover:bg-black/10 transition cursor-pointer shrink-0"
+                        title="Episode quick jump"
+                      >
+                        <ChevronDown size={16} />
+                      </button>
+
+                      {showDropdownResume && (
+                        <div className="absolute top-full left-0 mt-1.5 w-64 bg-[#0b1120] border border-white/15 rounded-[4px] shadow-2xl p-2 z-40 space-y-1">
+                          <div className="text-[10px] font-bold text-gray-400 px-2 py-1 uppercase">
+                            Quick Jump
+                          </div>
+                          {episodes.slice(0, 6).map((ep) => (
+                            <button
+                              key={ep.id}
+                              type="button"
+                              onClick={() => {
+                                setShowDropdownResume(false);
+                                handlePlayEpisode(ep);
+                              }}
+                              className="w-full text-left px-2.5 py-1.5 rounded-[4px] hover:bg-white/10 text-xs text-white truncate flex items-center justify-between cursor-pointer"
+                            >
+                              <span className="truncate">S{ep.seasonNumber || 1}:E{ep.episodeNumber} {ep.title || ep.name}</span>
+                              <Play size={10} className="shrink-0 text-amber-400 ml-1" />
+                            </button>
+                          ))}
                         </div>
-                        {episodes.slice(0, 6).map((ep) => (
-                          <button
-                            key={ep.id}
-                            type="button"
-                            onClick={() => {
-                              setShowDropdownResume(false);
-                              handlePlayEpisode(ep);
-                            }}
-                            className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-white truncate flex items-center justify-between"
-                          >
-                            <span className="truncate">S{ep.seasonNumber || 1}:E{ep.episodeNumber} {ep.title || ep.name}</span>
-                            <Play size={10} className="shrink-0 text-amber-400 ml-1" />
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
+
+                  {/* Watch Trailer (same row & layout as Resume button) */}
+                  {series.videos?.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveVideo(series.videos[0])}
+                      className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-[4px] bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
+                    >
+                      <Play size={15} fill="currentColor" className="shrink-0" />
+                      <span>Watch Trailer</span>
+                    </button>
+                  )}
                 </div>
 
-                {/* Watch Trailer */}
-                {series.videos?.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveVideo(series.videos[0])}
-                    className="px-4 py-2.5 sm:py-3 rounded-2xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition"
-                  >
-                    <Play size={13} fill="currentColor" />
-                    <span>Watch Trailer</span>
-                  </button>
-                )}
-
                 {/* Manage Folder Quick Button */}
-                {series.folderPath && (
+                {canWrite && series.folderPath && (
                   <button
                     type="button"
                     onClick={() => handleRescan(selectedNamingPattern)}
-                    className="px-4 py-2.5 sm:py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-gray-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                    className="h-10 sm:h-11 px-3.5 sm:px-4 rounded-[4px] bg-white/10 hover:bg-white/15 border border-white/15 text-gray-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition"
                   >
-                    <RefreshCw size={13} />
+                    <RefreshCw size={14} />
                     <span>Rescan Folder</span>
                   </button>
                 )}
@@ -1849,7 +1894,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
                     <div className="p-8 text-center text-xs text-gray-500 italic bg-white/[0.01] rounded-2xl border border-white/5 space-y-2">
                       <Tv size={28} className="mx-auto text-gray-600" />
                       <p>No episodes discovered for this season yet.</p>
-                      {series.folderPath && (
+                      {canWrite && series.folderPath && (
                         <button
                           onClick={() => handleRescan(selectedNamingPattern)}
                           className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-bold cursor-pointer"
@@ -2102,6 +2147,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
                           </div>
 
                           {/* Watched Toggle Button */}
+                          {canWrite && (
                           <div className="shrink-0 pt-1 flex items-center gap-1">
                             <button
                               type="button"
@@ -2116,6 +2162,7 @@ export default function WebseriesDetail({ seriesId, onBack }) {
                               <CheckCircle2 size={16} />
                             </button>
                           </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2335,17 +2382,19 @@ export default function WebseriesDetail({ seriesId, onBack }) {
                                         <StickyNote size={14} />
                                       </button>
 
-                                      <button
-                                        onClick={(e) => handleToggleWatched(ep, e)}
-                                        className={`p-2 rounded-lg border transition cursor-pointer ${
-                                          ep.isWatched
-                                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                                            : 'bg-white/5 border-transparent text-gray-500 hover:text-white'
-                                        }`}
-                                        title={ep.isWatched ? 'Mark Unwatched' : 'Mark Watched'}
-                                      >
-                                        <CheckCircle2 size={16} />
-                                      </button>
+                                      {canWrite && (
+                                        <button
+                                          onClick={(e) => handleToggleWatched(ep, e)}
+                                          className={`p-2 rounded-lg border transition cursor-pointer ${
+                                            ep.isWatched
+                                              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                                              : 'bg-white/5 border-transparent text-gray-500 hover:text-white'
+                                          }`}
+                                          title={ep.isWatched ? 'Mark Unwatched' : 'Mark Watched'}
+                                        >
+                                          <CheckCircle2 size={16} />
+                                        </button>
+                                      )}
                                     </div>
                                   </div>
                                 );
@@ -2533,83 +2582,118 @@ export default function WebseriesDetail({ seriesId, onBack }) {
             )}
           </section>
         )}
-                {/* ── 3. MANAGE FOLDER ACCORDION (IMAGE 1 EXACT IMPLEMENTATION) ───────── */}
-        <section className="glass-panel p-6 rounded-2xl border border-white/10 space-y-4 bg-white/[0.02]">
+        {/* ── 3. MANAGE FOLDER SECTION (Admins / Writers only) ───────── */}
+        {canWrite && (
+        <section className="rounded-[4px] border border-white/10 bg-[#0b1120] overflow-hidden">
           <button
             type="button"
             onClick={() => setManageFolderExpanded(!manageFolderExpanded)}
-            className="w-full flex items-center justify-between font-bold text-white uppercase tracking-wider text-[11px] text-left hover:text-cyan-300 transition cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em] text-white hover:bg-white/[0.02] transition-colors cursor-pointer"
           >
-            <span className="flex items-center gap-2 text-cyan-400">
-              <FolderTree size={16} />
-              MANAGE FOLDER
+            <span className="flex items-center gap-2 min-w-0">
+              <FolderTree size={15} className="text-[#7c5cff] shrink-0" />
+              <span className="truncate">Manage Folder</span>
+              <span className="text-[10px] font-mono text-slate-400 normal-case tracking-normal shrink-0">
+                {episodes.length} {episodes.length === 1 ? 'file' : 'files'}
+              </span>
             </span>
-            {manageFolderExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            {manageFolderExpanded ? <ChevronUp size={15} className="text-slate-400 shrink-0" /> : <ChevronDown size={15} className="text-slate-400 shrink-0" />}
           </button>
 
           {manageFolderExpanded && (
-            <div className="space-y-5 pt-3 border-t border-white/10 text-xs text-gray-400">
-              {/* Button 1: Manage Folder Files & Subfolders */}
-              <button
-                type="button"
-                onClick={openFileManagerModal}
-                className="w-full py-3 px-4 rounded-xl bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20 text-cyan-300 hover:text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer shadow-lg"
-              >
-                <FolderPlus size={16} />
-                MANAGE FOLDER FILES & SUBFOLDERS
-              </button>
-
-              {/* Section 2: Rescan with Naming Pattern */}
-              <div className="space-y-2.5 pt-2 border-t border-white/10">
-                <h4 className="font-bold text-white text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                  <RefreshCw size={13} className="text-purple-400" />
-                  RESCAN WITH NAMING PATTERN
-                </h4>
-                <div className="space-y-2">
-                  <select
-                    value={selectedNamingPattern}
-                    onChange={(e) => setSelectedNamingPattern(e.target.value)}
-                    className="w-full bg-black/50 border border-white/15 text-xs text-white rounded-xl p-2.5 font-semibold focus:outline-none focus:border-cyan-400 cursor-pointer"
-                  >
-                    <option value="Auto" className="bg-gray-900 text-white">Auto-Detect Pattern (Recommended)</option>
-                    <option value="S01E01" className="bg-gray-900 text-white">Season / Episode (S01E01, S1E1)</option>
-                    <option value="Episode 01" className="bg-gray-900 text-white">Episode Tag (Episode 01, Ep 01)</option>
-                    <option value="01 - Title" className="bg-gray-900 text-white">Prefix Number (01 - Title, 01.Title)</option>
-                    <option value="Numeric" className="bg-gray-900 text-white">Pure Numeric (1, 2, 3)</option>
-                  </select>
-
+            <div className="border-t border-white/10 text-xs">
+              {series?.folderPath && (
+                <div className="px-4 py-2.5 border-b border-white/[0.06] bg-[#080d18]/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 text-[11px] font-mono text-slate-400">
+                    <Folder size={12} className="text-slate-500 shrink-0" />
+                    <span className="truncate">{series.folderPath}</span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => handleRescan(selectedNamingPattern)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition"
+                    onClick={() => navigator.clipboard?.writeText(series.folderPath).catch(() => {})}
+                    className="shrink-0 p-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    title="Copy folder path"
                   >
-                    <RefreshCw size={14} />
-                    RESCAN FOLDER
+                    <Copy size={12} />
                   </button>
+                </div>
+              )}
+
+              <div className="p-4 space-y-3">
+                <button
+                  type="button"
+                  onClick={openFileManagerModal}
+                  className="w-full p-3 rounded-[4px] bg-[#080d18] hover:bg-[#101829] border border-white/10 hover:border-white/25 text-left flex items-start gap-2.5 transition-colors cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded-[4px] bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0 mt-0.5">
+                    <FolderPlus size={14} className="text-cyan-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold text-white block leading-tight">Browse &amp; Edit Files</span>
+                    <span className="text-[11px] text-slate-400 block leading-snug mt-0.5 truncate">
+                      Manage episode files &amp; subfolders
+                    </span>
+                  </div>
+                </button>
+
+                {/* Create VTT & Intro/Outro Tools */}
+                <ManageFolderTools
+                  items={episodes}
+                  mediaLabel="Episode"
+                  title={series?.title || ''}
+                  rootFolderPath={series?.folderPath || ''}
+                  onSaveIntroOutro={handleSaveIntroOutro}
+                />
+
+                {/* Inline Rescan Bar */}
+                <div className="pt-3 border-t border-white/[0.06] space-y-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 block">
+                    Rescan Naming Pattern
+                  </span>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={selectedNamingPattern}
+                      onChange={(e) => setSelectedNamingPattern(e.target.value)}
+                      className="flex-1 min-w-0 h-9 px-2.5 bg-[#080d18] border border-white/15 rounded-[4px] text-xs text-white focus:outline-none focus:border-[#7c5cff] cursor-pointer"
+                    >
+                      <option value="Auto" className="bg-gray-900 text-white">Auto-Detect (Recommended)</option>
+                      <option value="S01E01" className="bg-gray-900 text-white">Season / Episode (S01E01)</option>
+                      <option value="Episode 01" className="bg-gray-900 text-white">Episode Tag (Episode 01)</option>
+                      <option value="01 - Title" className="bg-gray-900 text-white">Prefix Number (01 - Title)</option>
+                      <option value="Numeric" className="bg-gray-900 text-white">Pure Numeric (1, 2, 3)</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRescan(selectedNamingPattern)}
+                      className="shrink-0 h-9 px-3.5 rounded-[4px] bg-[#7c5cff] hover:bg-[#6b4bf5] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <RefreshCw size={13} />
+                      <span>Rescan</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Section 3: Delete Folder */}
-              <div className="space-y-2 pt-2 border-t border-rose-500/10">
-                <h4 className="font-bold text-rose-400 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                  <Trash2 size={13} />
-                  DELETE FOLDER
-                </h4>
-                <p className="text-[11px] text-gray-400 leading-relaxed">
-                  Delete this folder from your library. This will permanently remove this web-series and its episodes from Firestore (database).
-                </p>
+              {/* Danger Footer */}
+              <div className="px-4 py-3 border-t border-rose-500/20 bg-rose-950/10 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-rose-300">Remove folder from database</p>
+                  <p className="text-[10px] text-slate-500 truncate">Keeps files on disk</p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowDeleteModal(true)}
-                  className="w-full py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 hover:text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition shadow-sm"
+                  className="shrink-0 h-8 px-3 rounded-[4px] border border-rose-500/35 hover:border-rose-400 hover:bg-rose-500/15 text-rose-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Trash2 size={14} />
-                  DELETE THIS FOLDER FROM DB
+                  <Trash2 size={12} />
+                  <span>Delete</span>
                 </button>
               </div>
             </div>
           )}
         </section>
+        )}
 
         {/* Similar Web-series in Your Library (Feature 7) */}
         {similarWebseries.length > 0 && (
@@ -3479,6 +3563,8 @@ export default function WebseriesDetail({ seriesId, onBack }) {
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-1">
+                {canWrite && (
+                  <>
                 {artworkTargetImage.isBackdrop && (
                   <button
                     type="button"
@@ -3587,6 +3673,9 @@ export default function WebseriesDetail({ seriesId, onBack }) {
                     <Sparkles size={13} className="text-purple-400" />
                     <span>Set as Logo Instead</span>
                   </button>
+                )}
+
+                  </>
                 )}
 
                 {/* Download Image Button */}

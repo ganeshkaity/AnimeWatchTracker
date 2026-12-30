@@ -56,6 +56,9 @@ self.addEventListener('fetch', (event) => {
   // 2. Bypass video & audio streaming requests, range requests, and dev server sockets
   if (
     req.headers.has('range') ||
+    url.pathname.startsWith('/media/') ||
+    url.pathname.startsWith('/api/media/') ||
+    url.pathname.startsWith('/api/video/') ||
     url.pathname.startsWith('/api/stream') ||
     url.pathname.startsWith('/api/media-server') ||
     url.pathname.includes('/_next/webpack-hmr') ||

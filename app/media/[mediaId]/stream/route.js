@@ -7,6 +7,99 @@ import { requireAccess } from '../../../lib/auth/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
+const AUDIO_CONTENT_TYPES = {
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.m4b': 'audio/mp4',
+};
+
+const NATIVE_VIDEO_CONTENT_TYPES = {
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+};
+
+function getMimeType(ext) {
+  return AUDIO_CONTENT_TYPES[ext] || NATIVE_VIDEO_CONTENT_TYPES[ext] || 'video/mp4';
+}
+
+function parseByteRange(rangeHeader, fileSize) {
+  if (!rangeHeader || !rangeHeader.startsWith('bytes=')) return null;
+  const spec = rangeHeader.replace(/^bytes=/, '').split(',')[0].trim();
+  const dashIdx = spec.indexOf('-');
+  if (dashIdx === -1) return { invalid: true };
+
+  const startStr = spec.slice(0, dashIdx).trim();
+  const endStr = spec.slice(dashIdx + 1).trim();
+
+  if (startStr === '' && endStr !== '') {
+    // Suffix byte range: bytes=-500
+    const suffixLen = parseInt(endStr, 10);
+    if (isNaN(suffixLen) || suffixLen <= 0) return { invalid: true };
+    const start = Math.max(0, fileSize - suffixLen);
+    return { start, end: fileSize - 1 };
+  }
+
+  const start = parseInt(startStr, 10);
+  if (isNaN(start) || start < 0 || start >= fileSize) return { invalid: true };
+
+  let end = endStr !== '' ? parseInt(endStr, 10) : fileSize - 1;
+  if (isNaN(end) || end < start) return { invalid: true };
+  end = Math.min(end, fileSize - 1);
+
+  return { start, end };
+}
+
+function nodeReadStreamToWebStream(fileStream, abortSignal) {
+  let closed = false;
+  const cleanup = () => {
+    closed = true;
+    try {
+      if (!fileStream.destroyed) fileStream.destroy();
+    } catch {}
+  };
+
+  if (abortSignal) {
+    if (abortSignal.aborted) {
+      cleanup();
+    } else {
+      abortSignal.addEventListener('abort', cleanup, { once: true });
+    }
+  }
+
+  return new ReadableStream({
+    start(controller) {
+      fileStream.on('data', (chunk) => {
+        if (closed) return;
+        try {
+          controller.enqueue(chunk);
+        } catch {
+          cleanup();
+        }
+      });
+      fileStream.on('end', () => {
+        if (closed) return;
+        closed = true;
+        try { controller.close(); } catch {}
+      });
+      fileStream.on('error', (err) => {
+        if (closed) return;
+        closed = true;
+        try { controller.error(err); } catch {}
+      });
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+}
+
 export async function GET(request, { params }) {
   const { errorResponse: __authErr } = await requireAccess(request, { watch: true, headers: getMediaCorsHeaders() });
   if (__authErr) return __authErr;
@@ -16,6 +109,8 @@ export async function GET(request, { params }) {
     const { searchParams } = new URL(request.url);
     const audioIndexStr = searchParams.get('audioIndex');
     const ssStr = searchParams.get('ss');
+    const forceRemux = searchParams.get('remux') === '1';
+    const forceTranscode = searchParams.get('transcode') === '1';
 
     if (!mediaId) {
       return NextResponse.json(
@@ -41,39 +136,20 @@ export async function GET(request, { params }) {
     }
 
     const ext = path.extname(filePath).toLowerCase();
-    const audioContentTypes = {
-      '.mp3': 'audio/mpeg',
-      '.m4a': 'audio/mp4',
-      '.aac': 'audio/aac',
-      '.wav': 'audio/wav',
-      '.flac': 'audio/flac',
-      '.ogg': 'audio/ogg',
-      '.opus': 'audio/ogg',
-      '.m4b': 'audio/mp4',
-    };
-    const videoContentTypes = {
-      '.mov': 'video/quicktime',
-      '.webm': 'video/webm',
-      '.mp4': 'video/mp4',
-      '.m4v': 'video/mp4',
-    };
-    const isNativeAudio = Boolean(audioContentTypes[ext]);
-    const isNativeVideo = Boolean(videoContentTypes[ext]) && !audioIndexStr;
+    const isNativeAudio = Boolean(AUDIO_CONTENT_TYPES[ext]) && !forceRemux && !forceTranscode;
+    const isNativeVideo = Boolean(NATIVE_VIDEO_CONTENT_TYPES[ext]) && !audioIndexStr && !forceRemux && !forceTranscode;
     const isNativeFormat = isNativeAudio || isNativeVideo;
     const stat = fs.statSync(filePath);
     const fileSize = stat.size;
     const range = request.headers.get('range');
-    const contentType = audioContentTypes[ext] || videoContentTypes[ext] || 'video/mp4';
+    const contentType = getMimeType(ext);
     const corsHeaders = getMediaCorsHeaders();
 
-    // ── Native HTTP Range Request Streaming (Audio / MP4 / MOV / WEBM) ───────
+    // ── Native HTTP Range Request Streaming (Audio / MP4 / M4V / MOV / WEBM) ─
     if (isNativeFormat) {
       if (range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-
-        if (isNaN(start) || start >= fileSize || (parts[1] && end >= fileSize)) {
+        const parsed = parseByteRange(range, fileSize);
+        if (!parsed || parsed.invalid) {
           return new Response('Requested range not satisfiable', {
             status: 416,
             headers: {
@@ -83,10 +159,12 @@ export async function GET(request, { params }) {
           });
         }
 
+        const { start, end } = parsed;
         const chunkSize = end - start + 1;
         const fileStream = fs.createReadStream(filePath, { start, end });
+        const webStream = nodeReadStreamToWebStream(fileStream, request.signal);
 
-        return new Response(fileStream, {
+        return new Response(webStream, {
           status: 206,
           headers: {
             ...corsHeaders,
@@ -95,41 +173,62 @@ export async function GET(request, { params }) {
             'Content-Length': String(chunkSize),
             'Content-Type': contentType,
             'Cache-Control': 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
           },
         });
       }
 
       // No range header provided — stream from start with Accept-Ranges
       const fileStream = fs.createReadStream(filePath);
-      return new Response(fileStream, {
+      const webStream = nodeReadStreamToWebStream(fileStream, request.signal);
+      return new Response(webStream, {
         status: 200,
         headers: {
           ...corsHeaders,
           'Content-Length': String(fileSize),
           'Accept-Ranges': 'bytes',
           'Content-Type': contentType,
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     }
 
-    // ── MKV / Non-Native Format Streaming (FFmpeg remux to fragmented MP4) ────
+    // ── FFmpeg Remux / Transcode to Fragmented MP4 ───────────────────────────
     const ss = ssStr ? parseFloat(ssStr) : 0;
     const args = ['-v', 'error'];
 
-    if (ss > 0) {
+    if (!isNaN(ss) && ss > 0) {
       args.push('-noaccurate_seek', '-ss', String(ss));
     }
 
     args.push('-i', filePath);
 
-    const isAudioOnly = ['.wma', '.alac', '.aiff', '.ape'].includes(ext);
+    const isAudioOnly = ['.wma', '.alac', '.aiff', '.ape'].includes(ext) || Boolean(AUDIO_CONTENT_TYPES[ext]);
     if (!isAudioOnly) {
       if (audioIndexStr) {
         const audioIndex = parseInt(audioIndexStr, 10);
-        args.push('-map', '0:v:0', '-map', `0:${audioIndex}`);
+        if (!isNaN(audioIndex)) {
+          args.push('-map', '0:v:0', '-map', `0:${audioIndex}`);
+        } else {
+          args.push('-map', '0:v:0', '-map', '0:a:0?');
+        }
+      } else {
+        args.push('-map', '0:v:0', '-map', '0:a:0?');
       }
+
+      if (forceTranscode) {
+        args.push(
+          '-c:v', 'libx264',
+          '-preset', 'veryfast',
+          '-crf', '23',
+          '-pix_fmt', 'yuv420p'
+        );
+      } else {
+        args.push('-c:v', 'copy');
+      }
+
       args.push(
-        '-c:v', 'copy',
         '-c:a', 'aac',
         '-b:a', '192k',
         '-ac', '2',
@@ -164,7 +263,7 @@ export async function GET(request, { params }) {
         try { ffmpeg.kill('SIGKILL'); } catch {}
       };
       if (abortSignal.aborted) {
-        ffmpeg.kill('SIGKILL');
+        try { ffmpeg.kill('SIGKILL'); } catch {}
       } else {
         abortSignal.addEventListener('abort', onAbort, { once: true });
       }
@@ -199,7 +298,7 @@ export async function GET(request, { params }) {
       headers: {
         ...corsHeaders,
         'Content-Type': 'video/mp4',
-        'Accept-Ranges': 'bytes',
+        'Accept-Ranges': 'none',
         'Cache-Control': 'no-cache, no-store',
         'X-Content-Type-Options': 'nosniff',
       },
@@ -224,14 +323,16 @@ export async function HEAD(request, { params }) {
     if (!resolved || !fs.existsSync(resolved.filePath)) {
       return new Response(null, { status: 404, headers: getMediaCorsHeaders() });
     }
+    const ext = path.extname(resolved.filePath).toLowerCase();
     const stat = fs.statSync(resolved.filePath);
+    const isNative = Boolean(AUDIO_CONTENT_TYPES[ext] || NATIVE_VIDEO_CONTENT_TYPES[ext]);
     return new Response(null, {
       status: 200,
       headers: {
         ...getMediaCorsHeaders(),
         'Content-Length': String(stat.size),
-        'Accept-Ranges': 'bytes',
-        'Content-Type': 'video/mp4',
+        'Accept-Ranges': isNative ? 'bytes' : 'none',
+        'Content-Type': getMimeType(ext),
       },
     });
   } catch {

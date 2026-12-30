@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useRef } from 'react';
+import React from 'react';
 import {
-  ChevronLeft, ChevronRight, Compass, Flame, Swords, Laugh,
+  ChevronRight, Compass, Flame, Swords, Laugh,
   ShieldAlert, Ghost, Search, Drama, Sparkles, Heart, Rocket,
   Music, Trophy, Clock, Skull, Wand2
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { POPULAR_GENRES } from '../data/popularCategoriesData';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 const GENRE_ICONS = {
   action: Swords,
@@ -29,15 +30,6 @@ const GENRE_ICONS = {
 
 function PopularGenresSection() {
   const router = useRouter();
-  const scrollRef = useRef(null);
-
-  const scroll = (direction) => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      scrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   return (
     <section id="popular-genres" className="space-y-3 dashboard-section-contain">
@@ -58,33 +50,11 @@ function PopularGenresSection() {
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          <div className="hidden sm:flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll left"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-              title="Scroll right"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
         </div>
       </div>
 
       {/* Horizontal Slider */}
-      <div
-        ref={scrollRef}
-        className="flex items-start gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar py-1 scroll-smooth smooth-scroll-gpu select-none"
-      >
+      <HorizontalScrollRow className="flex items-start gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar py-1 scroll-smooth smooth-scroll-gpu select-none">
         {POPULAR_GENRES.slice(0, 12).map((genre) => {
           const Icon = GENRE_ICONS[genre.id?.toLowerCase()] || Sparkles;
 
@@ -140,7 +110,7 @@ function PopularGenresSection() {
             <span className="text-[10px] text-purple-300/80 font-mono mt-0.5 block">{POPULAR_GENRES.length} Genres</span>
           </div>
         )}
-      </div>
+      </HorizontalScrollRow>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import {
   Sparkles, ExternalLink, RefreshCw, Bookmark, Share2,
   Server, Settings2, ChevronDown, Check, Tv,
   Users, Video, Image as ImageIcon, ChevronRight, X, Maximize2, Loader2, Copy, CheckCheck, Info, MoreVertical, Download, Youtube,
-  Menu
+  Menu, Scissors
 } from 'lucide-react';
 import { doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -20,6 +20,7 @@ import {
 } from '../utils/localStore';
 import MediaCard from '../components/dashboard/cards/MediaCard';
 import EditMovieModal from '../components/EditMovieModal';
+import ManageFolderTools from '../components/ManageFolderTools';
 import OmdbRatingsBlock from '../components/OmdbRatingsBlock';
 import MovieDetailSkeleton from '../components/MovieDetailSkeleton';
 import AskAiWidget from '../components/AskAiWidget';
@@ -155,9 +156,45 @@ function GalleryImageCard({
 
 export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   const router = useRouter();
-  const { currentUser, updateDefaultPlayer, requireWrite, requireWatch } = useAuth();
+  const { currentUser, updateDefaultPlayer, requireWrite, requireWatch, canWrite } = useAuth();
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const handleSaveIntroOutro = useCallback(async (updates) => {
+    if (!requireWrite('edit intro and outro timestamps')) return;
+    const u = Array.isArray(updates) ? updates[0] : null;
+    if (!u || !movie) return;
+    const nextMovie = {
+      ...movie,
+      introStart: u.introStart,
+      introEnd: u.introEnd,
+      outroStart: u.outroStart,
+      outroEnd: u.outroEnd,
+      outroSkipToNext: u.outroSkipToNext !== false,
+      customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+      updatedAt: new Date().toISOString(),
+    };
+    setMovie(nextMovie);
+    upsertLocalMovie(nextMovie);
+    const targetUid = getUserId();
+    if (db && targetUid) {
+      await updateDoc(doc(db, 'users', targetUid, 'movies', movie.id), {
+        introStart: u.introStart,
+        introEnd: u.introEnd,
+        outroStart: u.outroStart,
+        outroEnd: u.outroEnd,
+        outroSkipToNext: u.outroSkipToNext !== false,
+        customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+        updatedAt: nextMovie.updatedAt,
+      });
+    } else {
+      addToDirtyQueue({
+        type: 'SET_MOVIE',
+        dedupeKey: `movie_${movie.id}`,
+        payload: { ...nextMovie, userId: targetUid },
+      });
+    }
+  }, [movie, requireWrite]);
 
   // Dynamic Document Title
   useEffect(() => {
@@ -174,6 +211,21 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
   const [makeDefault, setMakeDefault] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMobileActionModal, setShowMobileActionModal] = useState(false);
+  const [showDesktopToolsMenu, setShowDesktopToolsMenu] = useState(false);
+  const [showMovieVttModal, setShowMovieVttModal] = useState(false);
+  const [showMovieIoModal, setShowMovieIoModal] = useState(false);
+  const desktopToolsMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!showDesktopToolsMenu) return undefined;
+    const handleOutside = (e) => {
+      if (desktopToolsMenuRef.current && !desktopToolsMenuRef.current.contains(e.target)) {
+        setShowDesktopToolsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showDesktopToolsMenu]);
 
   // Active VLC playback state & polling
   const [activeVlcPlayback, setActiveVlcPlayback] = useState(null);
@@ -1020,7 +1072,8 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
           <span>Movies</span>
         </button>
 
-        {/* Desktop Action Buttons (sm and above) */}
+        {/* Desktop Action Buttons (sm and above — writers/admins only) */}
+        {canWrite && (
         <div className="hidden sm:flex items-center gap-2">
           <button
             type="button"
@@ -1052,9 +1105,67 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
           >
             <Trash2 size={15} />
           </button>
-        </div>
 
-        {/* Mobile Hamburger Menu Button (mobile only) */}
+          {/* Movie Tools Menu (Create VTT, Intro & Outro, Copy Path) */}
+          {movie.localFilePath && (
+            <div ref={desktopToolsMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setShowDesktopToolsMenu((prev) => !prev)}
+                className="p-2 rounded-xl liquid-glass-item text-white hover:bg-white/15 border border-white/15 transition cursor-pointer shadow-lg active:scale-95"
+                title="Movie Tools & Actions"
+                aria-label="Movie Tools & Actions"
+                aria-expanded={showDesktopToolsMenu}
+              >
+                <MoreVertical size={15} />
+              </button>
+
+              {showDesktopToolsMenu && (
+                <div className="absolute right-0 top-full mt-2 w-52 bg-[#0b1120] border border-white/15 rounded-[4px] shadow-2xl py-1 z-50 text-xs text-white">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDesktopToolsMenu(false);
+                      setShowMovieVttModal(true);
+                    }}
+                    className="w-full px-3 py-2 text-left flex items-center gap-2.5 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <ImageIcon size={14} className="text-[#a78bfa] shrink-0" />
+                    <span>Create VTT</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDesktopToolsMenu(false);
+                      setShowMovieIoModal(true);
+                    }}
+                    className="w-full px-3 py-2 text-left flex items-center gap-2.5 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <Scissors size={14} className="text-sky-400 shrink-0" />
+                    <span>Intro &amp; Outro</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDesktopToolsMenu(false);
+                      navigator.clipboard?.writeText(movie.localFilePath).catch(() => {});
+                    }}
+                    className="w-full px-3 py-2 text-left flex items-center gap-2.5 hover:bg-white/[0.07] border-t border-white/10 mt-1 pt-2 transition-colors cursor-pointer text-slate-300"
+                  >
+                    <Copy size={13} className="shrink-0" />
+                    <span>Copy Local Path</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        )}
+
+        {/* Mobile Hamburger Menu Button (writers/admins only) */}
+        {canWrite && (
         <div className="flex sm:hidden items-center gap-2">
           <button
             type="button"
@@ -1066,6 +1177,7 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
             <Menu size={18} />
           </button>
         </div>
+        )}
       </header>
 
       {/* ── Hero Content (Poster + Movie Details) ── */}
@@ -1195,13 +1307,13 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
                 />
               </div>
             </div>
-            {/* Genres */}
+            {/* Genres (single horizontal scrollable row, no scrollbar) */}
             {Array.isArray(movie.genres) && movie.genres.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-nowrap items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
                 {movie.genres.map((g) => (
                   <span
                     key={g}
-                    className="px-3 py-0.5 text-gray-300 text-xs font-semibold"
+                    className="px-3 py-0.5 text-gray-300 text-xs font-semibold shrink-0"
                   >
                     | {g}
                   </span>
@@ -1209,19 +1321,19 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
               </div>
             )}
 
-            {/* ── Player Action Buttons Area ────────────────────────────── */}
+            {/* ── Player Action Buttons Area (Single row even on mobile) ────────────────────────────── */}
             <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-nowrap items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar">
                 {/* Primary Play Button */}
-                <div className="flex items-center rounded-2xl overflow-hidden shadow-lg shadow-amber-500/20 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 transition">
+                <div className="flex items-center rounded-[4px] overflow-hidden shadow-lg shadow-amber-500/20 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 transition shrink-0">
                   <button
                     type="button"
                     onClick={handleMainPlay}
-                    className="px-5 py-2.5 sm:px-6 sm:py-3 text-black font-extrabold text-sm flex items-center gap-2 cursor-pointer active:scale-95 transition"
+                    className="h-10 sm:h-11 px-3.5 sm:px-5 text-black font-extrabold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer active:scale-95 transition"
                   >
-                    <Play size={18} fill="currentColor" />
+                    <Play size={16} fill="currentColor" className="shrink-0" />
                     <span>
-                      {hasResume ? `Resume from ${formatTime(movie.currentTime)}` : isCompleted ? 'Watch Again' : 'Play Movie'}
+                      {hasResume ? `Resume (${formatTime(movie.currentTime)})` : isCompleted ? 'Watch Again' : 'Play Movie'}
                     </span>
                   </button>
 
@@ -1229,12 +1341,24 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
                   <button
                     type="button"
                     onClick={() => setShowPlayerModal(true)}
-                    className="px-2.5 py-2.5 sm:py-3 border-l border-black/20 text-black/80 hover:text-black hover:bg-black/10 transition cursor-pointer"
+                    className="h-10 sm:h-11 px-2.5 border-l border-black/20 text-black/80 hover:text-black hover:bg-black/10 transition cursor-pointer shrink-0"
                     title="Select Playback Method (Media Server / VLC)"
                   >
-                    <ChevronDown size={17} />
+                    <ChevronDown size={16} />
                   </button>
                 </div>
+
+                {/* Watch Trailer (if available — same row & layout as Play button) */}
+                {movie.videos?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveVideo(movie.videos[0])}
+                    className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-[4px] bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
+                  >
+                    <Video size={15} className="text-red-400 shrink-0" />
+                    <span>Watch Trailer</span>
+                  </button>
+                )}
 
                 {/* Play from Start (if resumed) */}
                 {hasResume && (
@@ -1246,9 +1370,9 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
                       upsertLocalMovie(restarted);
                       handleMainPlay();
                     }}
-                    className="px-4 py-2.5 sm:py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition cursor-pointer border border-white/10"
+                    className="h-10 sm:h-11 px-3.5 sm:px-4 rounded-[4px] bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm whitespace-nowrap shrink-0 transition cursor-pointer border border-white/10"
                   >
-                    Play From Start
+                    From Start
                   </button>
                 )}
               </div>
@@ -1317,15 +1441,17 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
             <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
               <Sparkles size={17} className="text-amber-400" /> Overview & Storyline
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowEditModal(true)}
-              className="text-xs text-gray-400 hover:text-amber-300 transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
-              title="Edit Movie Overview & Details"
-            >
-              <Edit3 size={12} />
-              <span>Edit Details</span>
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => setShowEditModal(true)}
+                className="text-xs text-gray-400 hover:text-amber-300 transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
+                title="Edit Movie Overview & Details"
+              >
+                <Edit3 size={12} />
+                <span>Edit Details</span>
+              </button>
+            )}
           </div>
           <p className="text-sm sm:text-base md:text-lg text-gray-200/90 leading-relaxed font-normal max-w-4xl selection:bg-amber-500/30">
             {movie.overview || movie.description || movie.synopsis || "No overview available for this movie yet. Click 'Edit Details' to add a storyline summary or fetch from TMDB."}
@@ -1341,6 +1467,35 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
             showAwards={true}
           />
         </section>
+
+        {/* Portaled VTT & Intro/Outro Modals triggered from Movie Actions menus */}
+        {canWrite && movie.localFilePath && (
+          <ManageFolderTools
+            hideButtons={true}
+            openVtt={showMovieVttModal}
+            onOpenVttChange={setShowMovieVttModal}
+            openIo={showMovieIoModal}
+            onOpenIoChange={setShowMovieIoModal}
+            items={[
+              {
+                id: movie.id,
+                fileName: movie.localFileName || movie.title,
+                filePath: movie.localFilePath,
+                title: movie.title,
+                durationSeconds: movie.duration || (movie.runtime ? movie.runtime * 60 : 0),
+                introStart: movie.introStart ?? null,
+                introEnd: movie.introEnd ?? null,
+                outroStart: movie.outroStart ?? null,
+                outroEnd: movie.outroEnd ?? null,
+                outroSkipToNext: movie.outroSkipToNext !== false,
+                customSkips: Array.isArray(movie.customSkips) ? movie.customSkips : [],
+              },
+            ]}
+            mediaLabel="Movie"
+            title={movie.title || ''}
+            onSaveIntroOutro={handleSaveIntroOutro}
+          />
+        )}
 
         {/* 2. Cast / Actors / Crew Section (Horizontally Scrollable) */}
         {((movie.cast && movie.cast.length > 0) || (movie.crew && movie.crew.length > 0)) && (
@@ -2040,6 +2195,8 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-1">
+                {canWrite && (
+                  <>
                 {artworkTargetImage.isBackdrop && (
                   <button
                     type="button"
@@ -2145,6 +2302,8 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
                     <Sparkles size={13} className="text-purple-400" />
                     <span>Set as Movie Logo Instead</span>
                   </button>
+                )}
+                  </>
                 )}
 
                 {/* Download Image Button (Requirement 1) */}
@@ -2253,6 +2412,65 @@ export default function MovieDetail({ movieId, onBack, onPlayMovie }) {
                   </div>
                   <ChevronRight size={16} className="text-gray-500 group-hover:text-gray-300 transition" />
                 </button>
+
+                {/* 2b. Create VTT & Intro/Outro (local movie files only) */}
+                {movie.localFilePath && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMobileActionModal(false);
+                        setShowMovieVttModal(true);
+                      }}
+                      className="w-full flex items-center gap-3.5 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition cursor-pointer group active:scale-[0.98]"
+                    >
+                      <div className="p-2.5 rounded-xl bg-[#7c5cff]/15 border border-[#7c5cff]/25 text-[#a78bfa] group-hover:bg-[#7c5cff]/25 transition">
+                        <ImageIcon size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">Create VTT</div>
+                        <div className="text-[11px] text-gray-400">Generate timeline hover thumbnails</div>
+                      </div>
+                      <ChevronRight size={16} className="text-gray-500 group-hover:text-gray-300 transition" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMobileActionModal(false);
+                        setShowMovieIoModal(true);
+                      }}
+                      className="w-full flex items-center gap-3.5 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition cursor-pointer group active:scale-[0.98]"
+                    >
+                      <div className="p-2.5 rounded-xl bg-sky-500/15 border border-sky-500/25 text-sky-400 group-hover:bg-sky-500/25 transition">
+                        <Scissors size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">Intro &amp; Outro</div>
+                        <div className="text-[11px] text-gray-400">Configure skip timestamps</div>
+                      </div>
+                      <ChevronRight size={16} className="text-gray-500 group-hover:text-gray-300 transition" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMobileActionModal(false);
+                        navigator.clipboard?.writeText(movie.localFilePath).catch(() => {});
+                      }}
+                      className="w-full flex items-center gap-3.5 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition cursor-pointer group active:scale-[0.98]"
+                    >
+                      <div className="p-2.5 rounded-xl bg-white/10 border border-white/15 text-slate-300">
+                        <Copy size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">Copy File Path</div>
+                        <div className="text-[11px] text-gray-400 truncate">{movie.localFilePath}</div>
+                      </div>
+                      <ChevronRight size={16} className="text-gray-500 group-hover:text-gray-300 transition" />
+                    </button>
+                  </>
+                )}
 
                 {/* 3. Delete Action */}
                 <button

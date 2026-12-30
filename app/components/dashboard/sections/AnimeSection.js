@@ -1,9 +1,10 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Film, ChevronRight, ChevronLeft, FolderOpen, Plus } from 'lucide-react';
+import { Film, ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import MediaCard from '../cards/MediaCard';
 import MediaRowSkeleton from '../skeletons/MediaRowSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 import { getAnimeProgressPercent, getDeterministicRating } from '../utils/dashboardHelpers';
 
 function AnimeSection({
@@ -19,15 +20,6 @@ function AnimeSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const animeScrollRef = useRef(null);
-
-  const scrollAnime = (direction) => {
-    if (animeScrollRef.current) {
-      const { scrollLeft, clientWidth } = animeScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      animeScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   return (
     <section id="anime" className="space-y-4 scroll-mt-24 dashboard-section-contain">
@@ -53,27 +45,6 @@ function AnimeSection({
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          {topTrackedAnimes.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollAnime('left')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll left"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollAnime('right')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll right"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -103,10 +74,7 @@ function AnimeSection({
           </button>
         </motion.div>
       ) : (
-        <div
-          ref={animeScrollRef}
-          className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth"
-        >
+        <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth">
           {topTrackedAnimes.map((anime) => {
             const pct = getAnimeProgressPercent(anime);
             const isWatched = Boolean(anime.watched || anime.isWatched || anime.status === 'completed' || pct >= 100);
@@ -161,7 +129,7 @@ function AnimeSection({
               </span>
             </div>
           </div>
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

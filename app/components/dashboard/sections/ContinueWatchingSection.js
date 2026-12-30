@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Play, Film, Tv, BookOpen, Headphones, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Film, Tv, BookOpen, Headphones } from 'lucide-react';
 import ContinueWatchingCard from '../cards/ContinueWatchingCard';
 import ContinueWatchingSkeleton from '../skeletons/ContinueWatchingSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 import { getAnimeProgressPercent } from '../utils/dashboardHelpers';
 
 function ContinueWatchingSection({
@@ -15,15 +16,6 @@ function ContinueWatchingSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const continueScrollRef = useRef(null);
-
-  const scrollContinue = (direction) => {
-    if (continueScrollRef.current) {
-      const { scrollLeft, clientWidth } = continueScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      continueScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   if (isLoading) {
     return (
@@ -56,33 +48,10 @@ function ContinueWatchingSection({
             </h2>
           </div>
         </div>
-
-        {/* Chevron Navigation Keys */}
-        <div className="hidden sm:flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => scrollContinue('left')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-            title="Scroll left"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollContinue('right')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-            title="Scroll right"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
       </div>
 
       {/* Horizontal Slider with 16:9 Backdrop Cards */}
-      <div
-        ref={continueScrollRef}
-        className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth"
-      >
+      <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth">
         {continueWatchingList.map((item) => {
           let backdropImg = null;
           let logoUrl = item.logoUrl || item.logo || (item.images?.logos?.[0]?.url) || null;
@@ -151,7 +120,7 @@ function ContinueWatchingSection({
             />
           );
         })}
-      </div>
+      </HorizontalScrollRow>
     </section>
   );
 }

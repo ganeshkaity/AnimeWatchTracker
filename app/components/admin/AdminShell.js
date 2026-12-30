@@ -3,12 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeft, LayoutDashboard, LogOut, ScrollText, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LayoutDashboard, LogOut, ScrollText, Settings, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const ADMIN_NAV = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
+  { href: '/admin/manage', label: 'Manage', icon: SlidersHorizontal, exact: false },
   { href: '/admin/permissions', label: 'Permissions', icon: ShieldCheck, exact: false },
+  { href: '/admin/settings', label: 'Settings', icon: Settings, exact: false },
   { href: '/admin/logs', label: 'Audit Log', icon: ScrollText, exact: false },
 ];
 

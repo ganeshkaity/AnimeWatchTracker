@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useRef, memo } from 'react';
-import { ChevronLeft, ChevronRight, Calendar, Tv } from 'lucide-react';
+import { Calendar, Tv } from 'lucide-react';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 const CACHE_KEY = 'watchanime_upcoming_animes_v2';
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -11,7 +12,6 @@ function UpcomingAnimesSection({
   handleCardMouseEnter,
   handleCardMouseLeave,
 }) {
-  const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
 
   const [items, setItems] = useState(() => {
@@ -86,14 +86,6 @@ function UpcomingAnimesSection({
     return () => { isMounted = false; };
   }, [shouldFetch]);
 
-  const scrollRow = (direction) => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      scrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
-
   return (
     <section ref={sentinelRef} id="upcoming-animes" className="space-y-3 dashboard-section-contain">
       <div className="flex items-center justify-between gap-3">
@@ -101,25 +93,6 @@ function UpcomingAnimesSection({
           <h2 className="text-lg sm:text-xl font-extrabold tracking-wide text-white">
             Upcoming Animes
           </h2>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => scrollRow('left')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95"
-            title="Scroll left"
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollRow('right')}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95"
-            title="Scroll right"
-          >
-            <ChevronRight size={16} />
-          </button>
         </div>
       </div>
 
@@ -132,10 +105,7 @@ function UpcomingAnimesSection({
       ) : items.length === 0 ? (
         <div className="py-6 text-xs text-gray-500">No upcoming animes available right now.</div>
       ) : (
-        <div
-          ref={scrollRef}
-          className="flex items-start gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar py-1 scroll-smooth smooth-scroll-gpu select-none"
-        >
+        <HorizontalScrollRow className="flex items-start gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar py-1 scroll-smooth smooth-scroll-gpu select-none">
           {items.map((anime) => {
             const previewObj = {
               ...anime,
@@ -184,7 +154,7 @@ function UpcomingAnimesSection({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );

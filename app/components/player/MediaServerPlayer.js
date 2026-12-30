@@ -8,16 +8,19 @@ import {
   Sliders, Info, Activity, Radio, ChevronRight, ChevronLeft, ChevronDown, X,
   Search, Menu, Lightbulb, CheckCircle2, Plus, FolderTree,
   Bookmark, Star, Sparkles, SlidersHorizontal, Clock,
-  FileVideo, Percent, StickyNote, Zap, Gauge
+  FileVideo, Percent, StickyNote, Zap, Gauge, FastForward, ListEnd, ArrowRightToLine,
+  Image as ImageIcon, Scissors
 } from 'lucide-react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import {
   upsertLocalAnime, getLocalEpisodes, setLocalEpisodes, getLocalAnime,
   getLocalMovie, upsertLocalMovie,
-  getLocalWebseriesItem, getLocalWebseriesEpisodes, setLocalWebseriesEpisodes, upsertLocalWebseries
+  getLocalWebseriesItem, getLocalWebseriesEpisodes, setLocalWebseriesEpisodes, upsertLocalWebseries,
+  getUserId, addToDirtyQueue
 } from '../../utils/localStore';
+import ManageFolderTools from '../ManageFolderTools';
 
 // ── HTMLMediaElement Prototype Patch for Piped Remux Duration ────────────────
 let _protoPatched = false;
@@ -131,7 +134,7 @@ export default function MediaServerPlayer({
   theatreMode: externalTheatreMode,
   onTheatreModeChange,
 }) {
-  const { currentUser } = useAuth();
+  const { currentUser, canWrite, requireWrite } = useAuth();
 
   // ── State Machine ──────────────────────────────────────────────────────────
   const [playerState, setPlayerState] = useState('idle');
@@ -142,6 +145,8 @@ export default function MediaServerPlayer({
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [bufferAhead, setBufferAhead] = useState(0);
   const [streamStartOffset, setStreamStartOffset] = useState(0);
+  const [playbackMode, setPlaybackMode] = useState('auto'); // 'auto' | 'remux' | 'transcode'
+  const fallbackAttemptedRef = useRef({ remux: false, transcode: false });
 
   const [volume, setVolume] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -240,9 +245,41 @@ export default function MediaServerPlayer({
   });
   const [autoPlay, setAutoPlay] = useState(true);
   const [autoNext, setAutoNext] = useState(true);
+  const [autoSkipIntro, setAutoSkipIntro] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('watchanime_auto_skip_intro');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+  const [autoSkipOutro, setAutoSkipOutro] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('watchanime_auto_skip_outro');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+  const [showSkipIntro, setShowSkipIntro] = useState(false);
+  const [skipIntroCountdown, setSkipIntroCountdown] = useState(3);
+  const skipIntroDismissedRef = useRef(false);
+  const [showSkipOutro, setShowSkipOutro] = useState(false);
+  const [skipOutroCountdown, setSkipOutroCountdown] = useState(3);
+  const skipOutroDismissedRef = useRef(false);
+  const [activeCustomSkip, setActiveCustomSkip] = useState(null);
+  const [customSkipCountdown, setCustomSkipCountdown] = useState(3);
+  const dismissedCustomSkipsRef = useRef(new Set());
   const [showUpNext, setShowUpNext] = useState(false);
   const [upNextCountdown, setUpNextCountdown] = useState(10);
+  const [upNextMaxCountdown, setUpNextMaxCountdown] = useState(10);
   const upNextDismissedRef = useRef(false);
+  const [vttCues, setVttCues] = useState([]);
+  const [vttMeta, setVttMeta] = useState(null);
+  const [vttChecked, setVttChecked] = useState(false);
+  const [hasCurrentVtt, setHasCurrentVtt] = useState(false);
+  const [vttRefreshKey, setVttRefreshKey] = useState(0);
+  const [showPlayerVttModal, setShowPlayerVttModal] = useState(false);
+  const [showPlayerIoModal, setShowPlayerIoModal] = useState(false);
+  const [ioOverrides, setIoOverrides] = useState({});
   const [upNextTimingSeconds, setUpNextTimingSeconds] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('watchanime_up_next_timing');
@@ -436,6 +473,8 @@ export default function MediaServerPlayer({
   const ambientCanvasB = useRef(null);
   const activeAmbientLayerRef = useRef('A');
   const ambientTransitionTimeoutRef = useRef(null);
+  const lastUiTimeUpdateRef = useRef(0);
+  const lastBufferUpdateRef = useRef(0);
   const progressBarRef = useRef(null);
   const controlsTimeoutRef = useRef(null);
   const lastSavedTimeRef = useRef(0);
@@ -491,7 +530,7 @@ export default function MediaServerPlayer({
     setHoveredEp(null);
   }, []);
 
-  // ── YouTube-Style Two-Layer Ambient Crossfade (Flicker-Free Ping-Pong) ────
+  // ── YouTube-Style Two-Layer Ambient Crossfade (Optimized: zero forced reflow) ────
   useEffect(() => {
     if (!ambientMode || isFullscreen) return;
 
@@ -514,35 +553,55 @@ export default function MediaServerPlayer({
     activeAmbientLayerRef.current = 'A';
 
     let intervalTimer = null;
+    let rafId = null;
     let isTransitioning = false;
+    let hasInitialFrame = false;
 
     const crossfadeToNewFrame = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (!video || video.ended || video.readyState < 2 || isTransitioning) return;
 
       const isCurrentA = activeAmbientLayerRef.current === 'A';
       const hiddenCanvas = isCurrentA ? cB : cA;
       const visibleCanvas = isCurrentA ? cA : cB;
       const hiddenCtx = isCurrentA ? ctxB : ctxA;
+      const visibleCtx = isCurrentA ? ctxA : ctxB;
 
       try {
-        // 1. Render new downscaled frame completely into the hidden layer first (16x9 px for minimal CPU & RAM usage)
-        hiddenCtx.drawImage(video, 0, 0, 16, 9);
+        if (!hasInitialFrame) {
+          // First frame: paint full color immediately on both layers to avoid flash from black
+          hiddenCtx.globalAlpha = 1;
+          visibleCtx.globalAlpha = 1;
+          visibleCtx.drawImage(video, 0, 0, 16, 9);
+          hiddenCtx.drawImage(video, 0, 0, 16, 9);
+          hasInitialFrame = true;
+          return;
+        }
 
-        // 2. Prepare hidden layer on top (zIndex: 2, opacity: 0) while keeping visible layer underneath solid (zIndex: 1, opacity: 1)
+        // 1. Temporal color blend: glide smoothly from previous frame toward live video (eliminates harsh cut flashes)
+        hiddenCtx.globalAlpha = 1;
+        hiddenCtx.drawImage(visibleCanvas, 0, 0, 16, 9);
+        hiddenCtx.globalAlpha = 0.52;
+        hiddenCtx.drawImage(video, 0, 0, 16, 9);
+        hiddenCtx.globalAlpha = 1;
+
+        // 2. Commit opacity:0 on top layer without triggering synchronous layout reflow
         hiddenCanvas.style.transition = 'none';
         hiddenCanvas.style.opacity = '0';
         hiddenCanvas.style.zIndex = '2';
         visibleCanvas.style.zIndex = '1';
-
-        // Force reflow so zero opacity is committed before transition starts
-        void hiddenCanvas.offsetHeight;
-
-        // 3. Smoothly fade in hidden layer over 600ms (visible layer underneath stays at opacity: 1, preventing any brightness dip or gap)
         isTransitioning = true;
-        hiddenCanvas.style.transition = 'opacity 600ms ease-in-out';
-        hiddenCanvas.style.opacity = '1';
 
-        // 4. When crossfade completes, reset previous layer to opacity 0 behind the top layer
+        // 3. Start silky GPU-composited S-curve crossfade on next frame
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(() => {
+          rafId = window.requestAnimationFrame(() => {
+            hiddenCanvas.style.transition = 'opacity 680ms cubic-bezier(0.4, 0, 0.2, 1)';
+            hiddenCanvas.style.opacity = '1';
+          });
+        });
+
+        // 4. Swap active layer ONLY after double-rAF + full 680ms fade finishes (no abrupt cut-off)
         if (ambientTransitionTimeoutRef.current) clearTimeout(ambientTransitionTimeoutRef.current);
         ambientTransitionTimeoutRef.current = setTimeout(() => {
           visibleCanvas.style.transition = 'none';
@@ -551,9 +610,10 @@ export default function MediaServerPlayer({
           hiddenCanvas.style.zIndex = '1';
           activeAmbientLayerRef.current = isCurrentA ? 'B' : 'A';
           isTransitioning = false;
-        }, 620);
-      } catch (e) {
-        // Silently ignore cross-origin or video decoding errors
+        }, 740);
+      } catch {
+        hiddenCtx.globalAlpha = 1;
+        isTransitioning = false;
       }
     };
 
@@ -566,14 +626,42 @@ export default function MediaServerPlayer({
 
     return () => {
       if (intervalTimer) clearInterval(intervalTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (ambientTransitionTimeoutRef.current) clearTimeout(ambientTransitionTimeoutRef.current);
     };
-  }, [ambientMode, playerState, isFullscreen]);
+  }, [ambientMode, playerState, isFullscreen, theatreMode]);
 
-  // Remux check
+  // Native container check vs remux/transcode
+  const isNativeContainer = useMemo(() => {
+    const p = String(episode?.filePath || episode?.fileName || '').toLowerCase();
+    return p.endsWith('.mp4') || p.endsWith('.m4v') || p.endsWith('.mov') || p.endsWith('.webm');
+  }, [episode?.filePath, episode?.fileName]);
+
   const isRemuxing = useMemo(() => {
-    return !!(episode?.filePath?.toLowerCase().endsWith('.mkv') || selectedAudioIndex !== null);
-  }, [episode?.filePath, selectedAudioIndex]);
+    return !!(
+      !isNativeContainer ||
+      selectedAudioIndex !== null ||
+      playbackMode === 'remux' ||
+      playbackMode === 'transcode'
+    );
+  }, [isNativeContainer, selectedAudioIndex, playbackMode]);
+
+  const buildStreamUrl = useCallback((id, { audioIndex = null, mode = 'auto', ss = 0, remuxing = false } = {}) => {
+    if (!id) return '';
+    const params = [];
+    if (audioIndex !== null && audioIndex !== undefined) {
+      params.push(`audioIndex=${audioIndex}`);
+    }
+    if (mode === 'transcode') {
+      params.push('transcode=1');
+    } else if (mode === 'remux') {
+      params.push('remux=1');
+    }
+    if (remuxing && ss > 0) {
+      params.push(`ss=${ss.toFixed(3)}`);
+    }
+    return `/media/${encodeURIComponent(id)}/stream${params.length ? `?${params.join('&')}` : ''}`;
+  }, []);
 
   // Derive adjacent episodes
   const currentIndex = useMemo(() => {
@@ -605,19 +693,314 @@ export default function MediaServerPlayer({
     };
   }, [showUpNext, upNextCountdown, playerState, nextEpisode, onEpisodeChange]);
 
-  // Reset Up Next states on episode switch
+  // Reset Up Next & Skip Intro states on episode switch
   useEffect(() => {
     setShowUpNext(false);
     setUpNextCountdown(10);
+    setUpNextMaxCountdown(10);
     upNextDismissedRef.current = false;
+    setShowSkipIntro(false);
+    setSkipIntroCountdown(3);
+    skipIntroDismissedRef.current = false;
+    setShowSkipOutro(false);
+    setSkipOutroCountdown(3);
+    skipOutroDismissedRef.current = false;
+    setActiveCustomSkip(null);
+    setCustomSkipCountdown(3);
+    dismissedCustomSkipsRef.current = new Set();
+    setVttCues([]);
+    setVttMeta(null);
   }, [episode?.id]);
 
-  // Hide Up Next if autoNext is disabled
+  // Intro & Outro ranges from live overrides, active episode, or movie parent
+  const activeIoOverride = episode?.id ? ioOverrides[episode.id] : null;
+  const introRange = useMemo(() => {
+    const s = activeIoOverride ? activeIoOverride.introStart : (episode?.introStart ?? parentItem?.introStart);
+    const e = activeIoOverride ? activeIoOverride.introEnd : (episode?.introEnd ?? parentItem?.introEnd);
+    if (s === null || s === undefined || e === null || e === undefined) return null;
+    const sn = Number(s);
+    const en = Number(e);
+    if (!Number.isFinite(sn) || !Number.isFinite(en) || en <= sn) return null;
+    return { start: sn, end: en };
+  }, [activeIoOverride, episode?.introStart, episode?.introEnd, parentItem?.introStart, parentItem?.introEnd]);
+
+  const outroRange = useMemo(() => {
+    const s = activeIoOverride ? activeIoOverride.outroStart : (episode?.outroStart ?? parentItem?.outroStart);
+    const e = activeIoOverride ? activeIoOverride.outroEnd : (episode?.outroEnd ?? parentItem?.outroEnd);
+    if (s === null || s === undefined || e === null || e === undefined) return null;
+    const sn = Number(s);
+    const en = Number(e);
+    if (!Number.isFinite(sn) || !Number.isFinite(en) || en <= sn) return null;
+    return { start: sn, end: en };
+  }, [activeIoOverride, episode?.outroStart, episode?.outroEnd, parentItem?.outroStart, parentItem?.outroEnd]);
+
+  const outroSkipToNext = useMemo(() => {
+    const val = activeIoOverride ? activeIoOverride.outroSkipToNext : (episode?.outroSkipToNext ?? parentItem?.outroSkipToNext);
+    return val !== false;
+  }, [activeIoOverride, episode?.outroSkipToNext, parentItem?.outroSkipToNext]);
+
+  const customSkipRanges = useMemo(() => {
+    const movieFallback = (episode?.isMovie && animeId) ? getLocalMovie(animeId)?.customSkips : null;
+    const raw = activeIoOverride
+      ? activeIoOverride.customSkips
+      : (Array.isArray(episode?.customSkips) ? episode.customSkips : (Array.isArray(parentItem?.customSkips) ? parentItem.customSkips : movieFallback));
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((sk, idx) => {
+        const s = Number(sk?.start);
+        const e = Number(sk?.end);
+        const name = String(sk?.name || '').trim();
+        if (!name || !Number.isFinite(s) || !Number.isFinite(e) || e - s <= 10) return null;
+        return {
+          id: sk?.id || `cskip_${idx}_${s}_${e}`,
+          name,
+          start: s,
+          end: e,
+        };
+      })
+      .filter(Boolean);
+  }, [activeIoOverride, episode?.customSkips, episode?.isMovie, parentItem?.customSkips, animeId]);
+
+  // Persist Auto Skip preferences
+  const toggleAutoSkipIntro = useCallback(() => {
+    setAutoSkipIntro((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('watchanime_auto_skip_intro', String(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const toggleAutoSkipOutro = useCallback(() => {
+    setAutoSkipOutro((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('watchanime_auto_skip_outro', String(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  // Load YouTube-style WebVTT timeline preview sprites when available
   useEffect(() => {
-    if (!autoNext) {
+    if (!mediaId) {
+      setVttCues([]);
+      setVttMeta(null);
+      setHasCurrentVtt(false);
+      setVttChecked(true);
+      return undefined;
+    }
+    let cancelled = false;
+    setVttChecked(false);
+    setHasCurrentVtt(false);
+    (async () => {
+      try {
+        const res = await fetch(`/api/video/vtt/media?mediaId=${encodeURIComponent(mediaId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data?.hasVtt || !data?.vttUrl || !data?.key) return;
+        const vttRes = await fetch(data.vttUrl);
+        if (!vttRes.ok) return;
+        const text = await vttRes.text();
+        if (cancelled) return;
+        const parsed = [];
+        const blocks = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split(/\n\n+/);
+        for (const block of blocks) {
+          const lines = block.trim().split('\n');
+          const tIdx = lines.findIndex((l) => l.includes('-->'));
+          if (tIdx === -1) continue;
+          const [rawStart, rawEnd] = lines[tIdx].split('-->');
+          const startSec = parseVttTimestamp(rawStart);
+          const endSec = parseVttTimestamp(rawEnd);
+          const refLine = lines[tIdx + 1]?.trim();
+          if (!refLine) continue;
+          const [fileName, frag] = refLine.split('#xywh=');
+          if (!fileName || !frag) continue;
+          const [x, y, w, h] = frag.split(',').map((n) => Number(n));
+          if ([x, y, w, h].some((n) => isNaN(n))) continue;
+          parsed.push({
+            start: startSec,
+            end: endSec,
+            url: `/api/video/vtt/file/${data.key}/${fileName.trim()}`,
+            x, y, w, h,
+          });
+        }
+        if (!cancelled && parsed.length > 0) {
+          setVttCues(parsed);
+          setVttMeta(data.meta || null);
+          setHasCurrentVtt(true);
+        }
+      } catch {}
+      finally {
+        if (!cancelled) setVttChecked(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [mediaId, vttRefreshKey]);
+
+  // Save Intro & Outro timestamps directly from the player modal
+  const isPlayerMovie = Boolean(episode?.isMovie || (animeId && getLocalMovie(animeId)));
+  const isPlayerWebseries = Boolean(
+    episode?.isWebseries ||
+    episode?.contentType === 'web-series' ||
+    (animeId && getLocalWebseriesItem(animeId))
+  );
+  const playerRootFolderPath = useMemo(() => {
+    if (parentItem?.folderPath) return parentItem.folderPath;
+    if (!animeId) return '';
+    return getLocalAnime(animeId)?.folderPath || getLocalWebseriesItem(animeId)?.folderPath || '';
+  }, [parentItem?.folderPath, animeId]);
+
+  const playerToolItems = useMemo(() => {
+    const movieRec = isPlayerMovie && animeId ? getLocalMovie(animeId) : null;
+    const sourceList = isPlayerMovie
+      ? (episode
+          ? [{
+              ...episode,
+              introStart: episode.introStart ?? movieRec?.introStart ?? null,
+              introEnd: episode.introEnd ?? movieRec?.introEnd ?? null,
+              outroStart: episode.outroStart ?? movieRec?.outroStart ?? null,
+              outroEnd: episode.outroEnd ?? movieRec?.outroEnd ?? null,
+              outroSkipToNext: episode.outroSkipToNext ?? movieRec?.outroSkipToNext,
+              customSkips: Array.isArray(episode.customSkips) ? episode.customSkips : (Array.isArray(movieRec?.customSkips) ? movieRec.customSkips : []),
+            }]
+          : [])
+      : (localEpisodes.length > 0 ? localEpisodes : (episode ? [episode] : []));
+    return sourceList.map((it) => {
+      const ov = ioOverrides[it.id];
+      if (!ov) return it;
+      return { ...it, ...ov };
+    });
+  }, [isPlayerMovie, animeId, episode, localEpisodes, ioOverrides]);
+
+  const handleSaveIntroOutroFromPlayer = useCallback(async (updates) => {
+    if (!requireWrite('edit intro and outro timestamps')) return;
+    if (!Array.isArray(updates) || updates.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const map = new Map(updates.map((u) => [u.id, u]));
+
+    setIoOverrides((prev) => {
+      const next = { ...prev };
+      for (const u of updates) {
+        next[u.id] = {
+          introStart: u.introStart,
+          introEnd: u.introEnd,
+          outroStart: u.outroStart,
+          outroEnd: u.outroEnd,
+          outroSkipToNext: u.outroSkipToNext !== false,
+          customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+        };
+      }
+      return next;
+    });
+
+    const targetUid = currentUser?.uid || getUserId();
+
+    if (isPlayerMovie) {
+      const u = updates[0];
+      const existingMovie = getLocalMovie(animeId) || { id: animeId };
+      const nextMovie = {
+        ...existingMovie,
+        introStart: u.introStart,
+        introEnd: u.introEnd,
+        outroStart: u.outroStart,
+        outroEnd: u.outroEnd,
+        outroSkipToNext: u.outroSkipToNext !== false,
+        customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+        updatedAt: nowIso,
+      };
+      upsertLocalMovie(nextMovie);
+      if (db && targetUid) {
+        await updateDoc(doc(db, 'users', targetUid, 'movies', animeId), {
+          introStart: u.introStart,
+          introEnd: u.introEnd,
+          outroStart: u.outroStart,
+          outroEnd: u.outroEnd,
+          outroSkipToNext: u.outroSkipToNext !== false,
+          customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+          updatedAt: nowIso,
+        });
+      } else {
+        addToDirtyQueue({
+          type: 'SET_MOVIE',
+          dedupeKey: `movie_${animeId}`,
+          payload: { ...nextMovie, userId: targetUid },
+        });
+      }
+      return;
+    }
+
+    const baseEps = isPlayerWebseries
+      ? (getLocalWebseriesEpisodes(animeId) || localEpisodes)
+      : (getLocalEpisodes(animeId) || localEpisodes);
+    const nextEps = (baseEps || []).map((ep) => {
+      const u = map.get(ep.id);
+      if (!u) return ep;
+      return {
+        ...ep,
+        introStart: u.introStart,
+        introEnd: u.introEnd,
+        outroStart: u.outroStart,
+        outroEnd: u.outroEnd,
+        outroSkipToNext: u.outroSkipToNext !== false,
+        customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+        updatedAt: nowIso,
+      };
+    });
+
+    if (isPlayerWebseries) {
+      setLocalWebseriesEpisodes(animeId, nextEps);
+    } else {
+      setLocalEpisodes(animeId, nextEps);
+    }
+
+    if (db && targetUid) {
+      const batch = writeBatch(db);
+      const parentCol = isPlayerWebseries ? 'webseries' : 'anime';
+      for (const u of updates) {
+        batch.update(doc(db, 'users', targetUid, parentCol, animeId, 'episodes', u.id), {
+          introStart: u.introStart,
+          introEnd: u.introEnd,
+          outroStart: u.outroStart,
+          outroEnd: u.outroEnd,
+          outroSkipToNext: u.outroSkipToNext !== false,
+          customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+          updatedAt: nowIso,
+        });
+      }
+      await batch.commit();
+    } else if (!isPlayerWebseries) {
+      for (const u of updates) {
+        addToDirtyQueue({
+          type: 'SET_EPISODE',
+          dedupeKey: `ep_${animeId}_${u.id}`,
+          payload: {
+            animeId,
+            id: u.id,
+            animeUserId: targetUid,
+            introStart: u.introStart,
+            introEnd: u.introEnd,
+            outroStart: u.outroStart,
+            outroEnd: u.outroEnd,
+            outroSkipToNext: u.outroSkipToNext !== false,
+            customSkips: Array.isArray(u.customSkips) ? u.customSkips : [],
+            updatedAt: nowIso,
+          },
+        });
+      }
+    }
+  }, [requireWrite, currentUser?.uid, isPlayerMovie, isPlayerWebseries, animeId, localEpisodes]);
+
+  // Hide Up Next if autoNext is disabled (unless triggered manually by outro)
+  useEffect(() => {
+    if (!autoNext && !autoSkipOutro) {
       setShowUpNext(false);
     }
-  }, [autoNext]);
+  }, [autoNext, autoSkipOutro]);
+
+  useEffect(() => {
+    if (!autoSkipIntro) {
+      setShowSkipIntro(false);
+    }
+  }, [autoSkipIntro]);
 
   // ── 1. Group Episodes Folder-Wise with Sequential Counting & Natural Sort ─
   const folderGroups = useMemo(() => {
@@ -773,6 +1156,8 @@ export default function MediaServerPlayer({
     setErrorMessage('');
     setErrorDetails('');
     setStreamStartOffset(0);
+    setPlaybackMode('auto');
+    fallbackAttemptedRef.current = { remux: false, transcode: false };
     setBufferedEnd(0);
     setBufferAhead(0);
     setMediaId('');
@@ -847,6 +1232,41 @@ export default function MediaServerPlayer({
                 setAudioTracks(mData.metadata.audioTracks);
               }
 
+              // Proactively switch native MP4/MOV/WEBM containers to remux/transcode when codecs aren't browser-safe
+              const filePathLower = String(episode?.filePath || episode?.fileName || '').toLowerCase();
+              const isNativeExt =
+                filePathLower.endsWith('.mp4') ||
+                filePathLower.endsWith('.m4v') ||
+                filePathLower.endsWith('.mov') ||
+                filePathLower.endsWith('.webm');
+              const vCodec = String(mData.metadata.videoCodec || '').toLowerCase();
+              const vPixFmt = String(mData.metadata.videoPixFmt || '').toLowerCase();
+              const unsupportedVideoCodecs = new Set([
+                'mpeg4', 'msmpeg4v3', 'msmpeg4v2', 'mpeg2video', 'mpeg1video',
+                'wmv1', 'wmv2', 'wmv3', 'vc1', 'rv40', 'rv30', 'vp6', 'flv1', 'h263',
+              ]);
+              const isTenBitH264 = vCodec === 'h264' && (vPixFmt.includes('10') || vPixFmt.includes('444') || vPixFmt.includes('422'));
+              const isHevc = vCodec === 'hevc' || vCodec === 'h265';
+              let hevcUnsupported = false;
+              if (isHevc && videoRef.current && typeof videoRef.current.canPlayType === 'function') {
+                const probe = videoRef.current.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"') ||
+                  videoRef.current.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"');
+                hevcUnsupported = !probe;
+              }
+
+              const firstAudioCodec = String(mData.metadata.audioTracks?.[0]?.codec || '').toLowerCase();
+              const unsupportedAudioCodecs = new Set([
+                'ac3', 'eac3', 'dts', 'truehd', 'mlp', 'mp2', 'wmav1', 'wmav2', 'pcm_dvd', 'pcm_bluray',
+              ]);
+
+              if (unsupportedVideoCodecs.has(vCodec) || isTenBitH264 || hevcUnsupported) {
+                fallbackAttemptedRef.current.transcode = true;
+                setPlaybackMode('transcode');
+              } else if (isNativeExt && unsupportedAudioCodecs.has(firstAudioCodec)) {
+                fallbackAttemptedRef.current.remux = true;
+                setPlaybackMode((prev) => (prev === 'transcode' ? prev : 'remux'));
+              }
+
               // Subtitle track processing: ALWAYS DEFAULT TO ENGLISH SUBTITLES!
               if (mData.metadata.subtitleTracks?.length) {
                 setSubtitleTracks(mData.metadata.subtitleTracks);
@@ -913,27 +1333,23 @@ export default function MediaServerPlayer({
   useEffect(() => {
     if (!mediaId || !videoRef.current) return;
 
-    let finalSrc = `/media/${encodeURIComponent(mediaId)}/stream`;
-    const params = [];
-    if (selectedAudioIndex !== null) {
-      params.push(`audioIndex=${selectedAudioIndex}`);
-    }
-    if (isRemuxing && streamStartOffset > 0) {
-      params.push(`ss=${streamStartOffset.toFixed(3)}`);
-    }
-    if (params.length > 0) {
-      finalSrc += `?${params.join('&')}`;
-    }
+    const finalSrc = buildStreamUrl(mediaId, {
+      audioIndex: selectedAudioIndex,
+      mode: playbackMode,
+      ss: streamStartOffset,
+      remuxing: isRemuxing,
+    });
 
     const video = videoRef.current;
-    if (video.src !== finalSrc) {
+    const nextAbsUrl = typeof window !== 'undefined' ? new URL(finalSrc, window.location.href).href : finalSrc;
+    if (video.src !== nextAbsUrl) {
       video.src = finalSrc;
       video.load();
       if (playerState === 'playing' || autoPlay) {
         video.play().catch(() => {});
       }
     }
-  }, [mediaId, selectedAudioIndex, isRemuxing, streamStartOffset]);
+  }, [mediaId, selectedAudioIndex, playbackMode, isRemuxing, streamStartOffset, buildStreamUrl]);
 
   // ── 5. Subtitle Cue Loading with Robust Timestamp Parsing ──────────────────
   useEffect(() => {
@@ -1391,8 +1807,16 @@ export default function MediaServerPlayer({
     }
 
     const absNow = isRemuxing ? (streamStartOffset + video.currentTime) : video.currentTime;
-    setCurrentTime(absNow);
-    updateBufferMetrics();
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Throttle React UI state updates to reduce full player + episode grid re-render overhead
+    if (nowPerf - lastUiTimeUpdateRef.current >= 400 || absNow < 1 || video.paused) {
+      lastUiTimeUpdateRef.current = nowPerf;
+      setCurrentTime(absNow);
+    }
+    if (nowPerf - lastBufferUpdateRef.current >= 1500) {
+      lastBufferUpdateRef.current = nowPerf;
+      updateBufferMetrics();
+    }
 
     // Watched check >= 90%
     const currentDur = duration || metadataDurationRef.current || episode?.durationSeconds || 0;
@@ -1404,18 +1828,92 @@ export default function MediaServerPlayer({
       }
     }
 
-    // Up Next trigger (user-configured seconds before end, e.g. 20s, 60s, 120s)
-    const targetTrigger = Math.max(currentDur * 0.5, currentDur - upNextTimingSeconds);
-    if (autoNext && nextEpisode && currentDur > 10 && absNow >= targetTrigger && !upNextDismissedRef.current) {
-      if (!showUpNext) {
-        setShowUpNext(true);
-        setUpNextCountdown(10);
+    // Intro 3s Skip trigger (corner modal)
+    if (introRange && autoSkipIntro && !skipIntroDismissedRef.current) {
+      if (absNow >= introRange.start && absNow < introRange.end - 1) {
+        if (!showSkipIntro) {
+          setShowSkipIntro(true);
+          setSkipIntroCountdown(3);
+        }
+      } else if (showSkipIntro && (absNow < introRange.start || absNow >= introRange.end)) {
+        setShowSkipIntro(false);
       }
-    } else if (showUpNext && absNow < targetTrigger - 3) {
-      // If user rewinds before the trigger time, dismiss and reset so it can trigger again
-      setShowUpNext(false);
-      setUpNextCountdown(10);
-      upNextDismissedRef.current = false;
+    } else if (showSkipIntro) {
+      setShowSkipIntro(false);
+    }
+
+    // Outro trigger:
+    // - If outroSkipToNext is true and a nextEpisode exists: open existing Up Next modal (3s countdown)
+    // - If outroSkipToNext is false (post-credit scene) or no nextEpisode: open 3s Skip Outro modal to jump to outroEnd
+    const inOutroWindow = Boolean(outroRange && absNow >= outroRange.start && absNow < outroRange.end - 0.5);
+    if (outroRange && autoSkipOutro) {
+      if (outroSkipToNext && nextEpisode && !upNextDismissedRef.current) {
+        if (showSkipOutro) setShowSkipOutro(false);
+        if (absNow >= outroRange.start && absNow < outroRange.end) {
+          if (!showUpNext) {
+            setShowUpNext(true);
+            setUpNextMaxCountdown(3);
+            setUpNextCountdown(3);
+          }
+        } else if (showUpNext && absNow < outroRange.start - 2) {
+          setShowUpNext(false);
+          setUpNextMaxCountdown(10);
+          setUpNextCountdown(10);
+          upNextDismissedRef.current = false;
+        }
+      } else if ((!outroSkipToNext || !nextEpisode) && !skipOutroDismissedRef.current) {
+        if (inOutroWindow) {
+          if (showUpNext) setShowUpNext(false);
+          if (!showSkipOutro) {
+            setShowSkipOutro(true);
+            setSkipOutroCountdown(3);
+          }
+        } else if (showSkipOutro && (absNow < outroRange.start || absNow >= outroRange.end)) {
+          setShowSkipOutro(false);
+        }
+      } else if (showSkipOutro && (!inOutroWindow || skipOutroDismissedRef.current)) {
+        setShowSkipOutro(false);
+      }
+    } else if (showSkipOutro) {
+      setShowSkipOutro(false);
+    }
+
+    // Custom / Extra Skip Segments (Song, Filler, Flashback, Advertise, etc.)
+    if (customSkipRanges.length > 0 && !showSkipIntro && !showSkipOutro && !showUpNext) {
+      const matched = customSkipRanges.find(
+        (seg) => !dismissedCustomSkipsRef.current.has(seg.id) && absNow >= seg.start && absNow < seg.end - 0.5
+      );
+      if (matched) {
+        if (activeCustomSkip?.id !== matched.id) {
+          setActiveCustomSkip(matched);
+          setCustomSkipCountdown(3);
+        }
+      } else if (activeCustomSkip) {
+        setActiveCustomSkip(null);
+      }
+    } else if (activeCustomSkip) {
+      setActiveCustomSkip(null);
+    }
+
+    // Fallback Up Next trigger (user-configured seconds before end, e.g. 20s, 60s, 120s)
+    // Avoid interrupting a post-credit scene before outroEnd when outroSkipToNext is disabled.
+    const handlingSkipToNextInOutro = Boolean(outroRange && autoSkipOutro && outroSkipToNext && nextEpisode);
+    const waitingPastOutroEnd = Boolean(outroRange && !outroSkipToNext && absNow < outroRange.end);
+    if (!handlingSkipToNextInOutro && !waitingPastOutroEnd) {
+      const targetTrigger = Math.max(currentDur * 0.5, currentDur - upNextTimingSeconds);
+      if (autoNext && nextEpisode && currentDur > 10 && absNow >= targetTrigger && !upNextDismissedRef.current) {
+        if (!showUpNext) {
+          setShowUpNext(true);
+          setUpNextMaxCountdown(10);
+          setUpNextCountdown(10);
+        }
+      } else if (showUpNext && absNow < targetTrigger - 3) {
+        // If user rewinds before the trigger time, dismiss and reset so it can trigger again
+        setShowUpNext(false);
+        setUpNextMaxCountdown(10);
+        setUpNextCountdown(10);
+        upNextDismissedRef.current = false;
+      }
     }
   };
 
@@ -1433,9 +1931,39 @@ export default function MediaServerPlayer({
   };
 
   const handleError = () => {
+    const video = videoRef.current;
+    const errCode = video?.error?.code;
+    const resumeAt = video ? Math.max(0, isRemuxing ? streamStartOffset + video.currentTime : video.currentTime) : 0;
+
+    // Automatic recovery: Native MP4/MOV/WEBM -> FFmpeg Remux (copy video, AAC audio) -> Transcode (H.264 + AAC)
+    if (mediaId && errCode !== 1) {
+      if (!isRemuxing && !fallbackAttemptedRef.current.remux) {
+        fallbackAttemptedRef.current.remux = true;
+        if (resumeAt > 2) setStreamStartOffset(resumeAt);
+        setPlayerState('loading');
+        setPlaybackMode('remux');
+        return;
+      }
+      if (playbackMode !== 'transcode' && !fallbackAttemptedRef.current.transcode) {
+        fallbackAttemptedRef.current.transcode = true;
+        if (resumeAt > 2) setStreamStartOffset(resumeAt);
+        setPlayerState('loading');
+        setPlaybackMode('transcode');
+        return;
+      }
+    }
+
+    const errMap = {
+      1: 'Playback aborted.',
+      2: 'Network error while reading the video stream.',
+      3: 'Video decoding failed (unsupported codec or damaged file).',
+      4: 'Video format is not supported by this browser.',
+    };
     setPlayerState('error');
     setErrorMessage('Playback Interrupted');
-    setErrorDetails('An error occurred during video decoding or streaming. Click Retry below.');
+    setErrorDetails(
+      errMap[errCode] || 'An error occurred during video decoding or streaming. Click Retry below.'
+    );
   };
 
   // ── Overlay Feedback Triggers ─────────────────────────────────────────────
@@ -1487,10 +2015,12 @@ export default function MediaServerPlayer({
     if (isRemuxing) {
       setStreamStartOffset(clamped);
       setCurrentTime(clamped);
-      let finalSrc = `/media/${encodeURIComponent(mediaId)}/stream?ss=${clamped.toFixed(3)}`;
-      if (selectedAudioIndex !== null) {
-        finalSrc += `&audioIndex=${selectedAudioIndex}`;
-      }
+      const finalSrc = buildStreamUrl(mediaId, {
+        audioIndex: selectedAudioIndex,
+        mode: playbackMode,
+        ss: clamped,
+        remuxing: true,
+      });
       video.src = finalSrc;
       video.load();
       video.play().catch(() => {});
@@ -1498,7 +2028,74 @@ export default function MediaServerPlayer({
       video.currentTime = clamped;
       setCurrentTime(clamped);
     }
-  }, [duration, episode?.durationSeconds, isRemuxing, mediaId, selectedAudioIndex]);
+  }, [duration, episode?.durationSeconds, isRemuxing, mediaId, selectedAudioIndex, playbackMode, buildStreamUrl]);
+
+  // ── Skip Intro 3s Countdown Timer (Pauses on video pause) ──
+  useEffect(() => {
+    let timer = null;
+    if (showSkipIntro && skipIntroCountdown > 0 && playerState === 'playing' && introRange) {
+      timer = setInterval(() => {
+        setSkipIntroCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            setShowSkipIntro(false);
+            skipIntroDismissedRef.current = true;
+            performSeek(introRange.end);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [showSkipIntro, skipIntroCountdown, playerState, introRange, performSeek]);
+
+  // ── Skip Outro 3s Countdown Timer (Post-credit scenes / skip-to-end mode) ──
+  useEffect(() => {
+    let timer = null;
+    if (showSkipOutro && skipOutroCountdown > 0 && playerState === 'playing' && outroRange) {
+      timer = setInterval(() => {
+        setSkipOutroCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            setShowSkipOutro(false);
+            skipOutroDismissedRef.current = true;
+            performSeek(outroRange.end);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [showSkipOutro, skipOutroCountdown, playerState, outroRange, performSeek]);
+
+  // ── Custom Skip 3s Countdown Timer (Song, Filler, Flashback, Advertise, etc.) ──
+  useEffect(() => {
+    let timer = null;
+    if (activeCustomSkip && customSkipCountdown > 0 && playerState === 'playing') {
+      timer = setInterval(() => {
+        setCustomSkipCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            const target = activeCustomSkip;
+            dismissedCustomSkipsRef.current.add(target.id);
+            setActiveCustomSkip(null);
+            performSeek(target.end);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [activeCustomSkip, customSkipCountdown, playerState, performSeek]);
 
   const seekRelative = useCallback((delta) => {
     const video = videoRef.current;
@@ -1805,8 +2402,17 @@ export default function MediaServerPlayer({
   const handleRetry = () => {
     setPlayerState('loading');
     setErrorMessage('');
+    setErrorDetails('');
+    fallbackAttemptedRef.current = { remux: false, transcode: false };
     const video = videoRef.current;
-    if (video) {
+    if (video && mediaId) {
+      const nextSrc = buildStreamUrl(mediaId, {
+        audioIndex: selectedAudioIndex,
+        mode: playbackMode,
+        ss: streamStartOffset,
+        remuxing: isRemuxing,
+      });
+      video.src = nextSrc;
       video.load();
       video.play().catch(() => {});
     }
@@ -1843,9 +2449,37 @@ export default function MediaServerPlayer({
 
   return (
     <div
-      className={`w-full min-h-screen bg-[#07090f] text-white select-none transition-colors duration-300 ${!lightOn ? 'bg-black' : ''
+      className={`relative w-full min-h-screen bg-[#06080f] text-white select-none transition-colors duration-300 ${!lightOn ? 'bg-black' : ''
         }`}
     >
+      {/* Full-Page Ambient Glow Backdrop (normal mode only — shines through Episodes, toolbar, Now Playing & options) */}
+      {ambientMode && !theatreMode && (
+        <div
+          className="fixed inset-0 pointer-events-none z-0 overflow-hidden transition-opacity duration-500 ease-out"
+          style={{
+            opacity: playerState === 'playing' ? 0.68 : 0.28,
+            filter: 'blur(50px) saturate(2.0)',
+            transform: 'scale(1.08) translateZ(0)',
+            willChange: 'opacity',
+          }}
+        >
+          <canvas
+            ref={ambientCanvasA}
+            width={16}
+            height={9}
+            className="absolute inset-0 w-full h-full object-cover will-change-[opacity]"
+            style={{ opacity: 1, zIndex: 1 }}
+          />
+          <canvas
+            ref={ambientCanvasB}
+            width={16}
+            height={9}
+            className="absolute inset-0 w-full h-full object-cover will-change-[opacity]"
+            style={{ opacity: 0, zIndex: 1 }}
+          />
+        </div>
+      )}
+
       {/* Light Off theater backdrop overlay */}
       {!lightOn && (
         <div
@@ -1855,189 +2489,177 @@ export default function MediaServerPlayer({
         />
       )}
 
-      {/* Main Grid: Left Episodes Column + Right Player & Controls Column */}
-      <div className="max-w-[1750px] mx-auto px-0 pt-0 pb-6 lg:p-6 flex flex-col lg:flex-row gap-4 lg:gap-5 relative z-10">
+      {/* Main Layout: Video + Controls on LEFT, Episode Selector on RIGHT (normal mode only) */}
+      <div className="max-w-[1680px] mx-auto px-0 pt-0 pb-8 lg:px-6 lg:py-5 flex flex-col lg:flex-row items-start gap-4 lg:gap-5 relative z-10">
 
-        {/* ── LEFT COLUMN: Folder-Wise Episode Selector (Transparent Liquid Glass) ─────────────────────── */}
-        <div className={`order-2 lg:order-1 mx-2.5 sm:mx-4 lg:mx-0 w-auto lg:w-64 xl:w-72 shrink-0 transparent-liquid-glass rounded-2xl p-3 sm:p-3.5 flex-col ${mobileEpisodesOpen ? 'h-[460px]' : 'h-auto'} lg:h-[720px] relative overflow-hidden shadow-2xl ${theatreMode ? 'hidden' : 'flex'}`}>
-
-          {/* Subtle Ambient Liquid Sheen Reflections */}
-          <div className="absolute -top-16 -left-16 w-36 h-36 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-16 -right-16 w-36 h-36 bg-pink-500/10 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Header Title (Collapsible toggle on mobile, always expanded on lg+) */}
-          <button
-            type="button"
-            onClick={() => setMobileEpisodesOpen((prev) => !prev)}
-            className={`w-full flex items-center justify-between relative z-10 lg:pointer-events-none cursor-pointer lg:cursor-default ${mobileEpisodesOpen ? 'mb-3' : 'mb-0 lg:mb-3'}`}
-          >
-            <h2 className="text-sm font-bold tracking-wide text-gray-100 flex items-center gap-1.5">
-              <FolderTree size={15} className="text-purple-400" />
-              List of episodes:
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] text-gray-300 font-mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-sm">
-                {visibleEpisodes.length} eps
-              </span>
-              <ChevronDown
-                size={16}
-                className={`lg:hidden text-gray-300 transition-transform duration-200 ${mobileEpisodesOpen ? 'rotate-180' : ''}`}
-              />
-            </div>
-          </button>
-
-          {/* Collapsible Body on Mobile, Always Open on Desktop (lg+) */}
-          <div className={`${mobileEpisodesOpen ? 'flex' : 'hidden lg:flex'} flex-col flex-1 min-h-0 relative z-10`}>
-
-          {/* Filter Row: Folder Selector Dropdown & Number of Ep Search */}
-          <div className="flex items-center gap-2 mb-3.5 relative z-10">
-
-            {/* Folder Dropdown (counts each folder starting from 1!) */}
-            <div className="relative flex-1">
-              <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl liquid-glass-item text-xs font-semibold text-gray-200">
-                <Menu size={13} className="text-gray-400 shrink-0" />
-                <select
-                  value={selectedFolderKey}
-                  onChange={(e) => {
-                    setSelectedFolderKey(e.target.value);
-                    setEpSearch('');
-                  }}
-                  className="bg-transparent text-xs font-bold text-white focus:outline-none w-full cursor-pointer truncate pr-1"
-                >
-                  {folderGroups.map((grp) => (
-                    <option key={grp.folderName} value={grp.folderName} className="bg-[#0e1628] text-white">
-                      {grp.folderName} (1-{grp.count})
-                    </option>
-                  ))}
-                  {folderGroups.length > 1 && (
-                    <option value="ALL" className="bg-[#0e1628] text-white">
-                      All Folders (1-{episodes.length})
-                    </option>
-                  )}
-                  {folderGroups.length === 0 && (
-                    <option value="" className="bg-[#0e1628] text-white">Episodes (1-{episodes.length})</option>
-                  )}
-                </select>
+        {/* ── RIGHT SIDEBAR: Folder-Wise Episode Selector (translucent so ambient light shines through) ── */}
+        <aside className={`order-2 w-full lg:w-72 xl:w-80 shrink-0 px-3 sm:px-4 lg:px-0 ${theatreMode ? 'hidden' : 'block'}`}>
+          <div className={`bg-[#0b0f19]/40 backdrop-blur-md border border-white/10 rounded-[4px] flex flex-col overflow-hidden ${mobileEpisodesOpen ? 'h-[440px]' : 'h-auto'} lg:h-[680px]`}>
+            {/* Header Title (Collapsible toggle on mobile, always expanded on lg+) */}
+            <button
+              type="button"
+              onClick={() => setMobileEpisodesOpen((prev) => !prev)}
+              className="w-full px-3.5 py-3 border-b border-white/10 flex items-center justify-between lg:pointer-events-none cursor-pointer lg:cursor-default"
+            >
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-200 flex items-center gap-2">
+                <FolderTree size={14} className="text-[#7c5cff]" />
+                <span>Episodes</span>
+              </h2>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                  {visibleEpisodes.length}
+                </span>
+                <ChevronDown
+                  size={15}
+                  className={`lg:hidden text-slate-400 transition-transform duration-200 ${mobileEpisodesOpen ? 'rotate-180' : ''}`}
+                />
               </div>
-            </div>
+            </button>
 
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Number of Ep"
-                value={epSearch}
-                onChange={(e) => setEpSearch(e.target.value)}
-                className="w-full pl-8 pr-2.5 py-1.5 rounded-xl liquid-glass-item text-xs text-white placeholder-gray-400 focus:outline-none focus:border-purple-400/60 focus:bg-white/[0.08]"
-              />
-              {epSearch && (
-                <button
-                  onClick={() => setEpSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* 5-Column Episode Grid with Folder-Relative Numbering & Coloured Dots */}
-          <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar relative z-10">
-            {visibleEpisodes.length > 0 ? (
-              <div className="grid grid-cols-5 gap-1.5">
-                {visibleEpisodes.map((ep) => {
-                  const isActive = ep.id === episode?.id;
-
-                  // Display number: Folder-relative (1 to folder end) or continuous if ALL selected
-                  const displayNum = selectedFolderKey === 'ALL'
-                    ? (ep.continuousNum || ep.folderEpNum || ep.episodeNumber)
-                    : (ep.folderEpNum || ep.episodeNumber);
-
-                  const isWatched = isActive ? (isCurrentWatched || !!ep.isWatched) : !!ep.isWatched;
-                  const isInProgress = !isWatched && (isActive ? currentTime > 5 : (ep.lastPositionSeconds > 5));
-                  const isFlagged = !!(ep.isFlagged || (ep.flags && ep.flags.length > 0));
-
-                  return (
-                    <button
-                      key={ep.id}
-                      onClick={() => {
-                        if (onEpisodeChange && !isActive) {
-                          onEpisodeChange(ep);
-                        }
+            {/* Collapsible Body on Mobile, Always Open on Desktop (lg+) */}
+            <div className={`${mobileEpisodesOpen ? 'flex' : 'hidden lg:flex'} flex-col flex-1 min-h-0 p-3 space-y-3`}>
+              {/* Filter Row: Folder Selector Dropdown & Episode Search */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 h-8 px-2 rounded-[4px] bg-black/30 border border-white/15 text-xs font-medium text-slate-200">
+                    <Menu size={12} className="text-slate-400 shrink-0" />
+                    <select
+                      value={selectedFolderKey}
+                      onChange={(e) => {
+                        setSelectedFolderKey(e.target.value);
+                        setEpSearch('');
                       }}
-                      onMouseEnter={(e) => handleEpMouseEnter(ep, e)}
-                      onMouseMove={(e) => handleEpMouseMove(e)}
-                      onMouseLeave={handleEpMouseLeave}
-                      className={`h-9 rounded-lg text-xs font-bold transition-all duration-200 flex items-center justify-center cursor-pointer border relative ${isActive
-                        ? 'bg-gradient-to-tr from-[#f472b6] to-[#ec4899] text-black border-white/60 shadow-[0_0_20px_rgba(244,114,182,0.65),inset_0_1px_1px_rgba(255,255,255,0.8)] scale-105 font-black z-10'
-                        : 'liquid-glass-item text-gray-200 hover:text-white hover:border-white/25 hover:scale-[1.03]'
-                        }`}
+                      className="bg-transparent text-[11px] font-medium text-white focus:outline-none w-full cursor-pointer truncate"
                     >
-                      <span>{displayNum}</span>
+                      {folderGroups.map((grp) => (
+                        <option key={grp.folderName} value={grp.folderName} className="bg-[#0b0f19] text-white">
+                          {grp.folderName} (1-{grp.count})
+                        </option>
+                      ))}
+                      {folderGroups.length > 1 && (
+                        <option value="ALL" className="bg-[#0b0f19] text-white">
+                          All Folders (1-{episodes.length})
+                        </option>
+                      )}
+                      {folderGroups.length === 0 && (
+                        <option value="" className="bg-[#0b0f19] text-white">Episodes (1-{episodes.length})</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
 
-                      {/* Coloured Status Dots: Marked, In-Progress, Completed */}
-                      <div className="absolute top-1 right-1 flex items-center gap-0.5 pointer-events-none">
-                        {isFlagged && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.9)]"
-                            title="Marked / Bookmarked"
-                          />
-                        )}
-                        {isInProgress && !isActive && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_4px_rgba(34,211,238,0.9)] animate-pulse"
-                            title="In Progress"
-                          />
-                        )}
-                        {isWatched && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.9)]"
-                            title="Completed"
-                          />
-                        )}
-                      </div>
+                <div className="relative w-28 shrink-0">
+                  <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Ep #"
+                    value={epSearch}
+                    onChange={(e) => setEpSearch(e.target.value)}
+                    className="w-full h-8 pl-6 pr-5 rounded-[4px] bg-black/30 border border-white/15 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-[#7c5cff]"
+                  />
+                  {epSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setEpSearch('')}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-[10px] cursor-pointer"
+                    >
+                      ✕
                     </button>
-                  );
-                })}
+                  )}
+                </div>
               </div>
-            ) : (
-              <div className="py-12 text-center text-gray-400 text-xs">
-                No episodes found matching "{epSearch}"
+
+              {/* 5-Column Episode Grid with Folder-Relative Numbering & Status Dots */}
+              <div className="flex-1 overflow-y-auto pr-0.5 custom-scrollbar">
+                {visibleEpisodes.length > 0 ? (
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {visibleEpisodes.map((ep) => {
+                      const isActive = ep.id === episode?.id;
+                      const displayNum = selectedFolderKey === 'ALL'
+                        ? (ep.continuousNum || ep.folderEpNum || ep.episodeNumber)
+                        : (ep.folderEpNum || ep.episodeNumber);
+                      const isWatched = isActive ? (isCurrentWatched || !!ep.isWatched) : !!ep.isWatched;
+                      const isInProgress = !isWatched && (isActive ? currentTime > 5 : (ep.lastPositionSeconds > 5));
+                      const isFlagged = !!(ep.isFlagged || (ep.flags && ep.flags.length > 0));
+
+                      return (
+                        <button
+                          key={ep.id}
+                          type="button"
+                          onClick={() => {
+                            if (onEpisodeChange && !isActive) {
+                              onEpisodeChange(ep);
+                            }
+                          }}
+                          onMouseEnter={(e) => handleEpMouseEnter(ep, e)}
+                          onMouseMove={(e) => handleEpMouseMove(e)}
+                          onMouseLeave={handleEpMouseLeave}
+                          className={`h-9 rounded-[4px] text-xs font-semibold tabular-nums transition-colors flex items-center justify-center cursor-pointer border relative ${isActive
+                            ? 'bg-[#7c5cff] text-white border-[#a78bfa]'
+                            : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/30 hover:bg-white/[0.08]'
+                            }`}
+                        >
+                          <span>{displayNum}</span>
+
+                          <div className="absolute top-1 right-1 flex items-center gap-0.5 pointer-events-none">
+                            {isFlagged && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title="Marked / Bookmarked" />
+                            )}
+                            {isInProgress && !isActive && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" title="In Progress" />
+                            )}
+                            {isWatched && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="Completed" />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-12 text-center text-slate-500 text-xs">
+                    No episodes matching &quot;{epSearch}&quot;
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Coloured Dots Legend & Stats */}
-          <div className="pt-3 border-t border-white/10 space-y-1.5 text-[10px] relative z-10">
-            <div className="flex items-center justify-between text-gray-300">
-              <span className="truncate font-medium">{selectedFolderKey === 'ALL' ? 'All Episodes' : selectedFolderKey}</span>
-              <span className="font-mono text-purple-300/90">{visibleEpisodes.length} Episodes</span>
-            </div>
-            {/* Status Legend */}
-            <div className="flex items-center gap-3 text-gray-400 pt-0.5">
-              <span className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)] inline-block" /> Completed
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.8)] inline-block" /> Progress
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)] inline-block" /> Marked
-              </span>
+              {/* Footer Legend & Active Folder Stats */}
+              <div className="pt-2.5 border-t border-white/10 space-y-1.5 text-[10px]">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="truncate font-medium text-slate-300">
+                    {selectedFolderKey === 'ALL' ? 'All Episodes' : selectedFolderKey}
+                  </span>
+                  <span className="font-mono tabular-nums">{visibleEpisodes.length} eps</span>
+                </div>
+                <div className="flex items-center gap-3 text-slate-500">
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" /> Done
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block" /> Active
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" /> Marked
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
-          </div>
-        </div>
+        </aside>
 
-        {/* ── RIGHT COLUMN: Video Player + Controls + Options Below ─────────── */}
-        <div className="order-1 lg:order-2 flex-1 min-w-0 flex flex-col space-y-3 sm:space-y-4">
+        {/* ── LEFT MAIN COLUMN: Video Player + Controls + Stream Options ────── */}
+        <div className="order-1 w-full flex-1 min-w-0 flex flex-col space-y-3">
 
           {/* 1. Video Player Container with Ambient Light Glow */}
-          <div className={theatreMode
-            ? "fixed inset-0 z-50 bg-black flex items-center justify-center p-4 sm:p-6 md:p-10 overflow-hidden select-none"
-            : "relative w-full aspect-video"
-          }>
+          <div
+            className={theatreMode
+              ? "fixed inset-0 z-50 bg-black flex items-center justify-center p-4 sm:p-6 md:p-10 overflow-hidden select-none"
+              : "relative w-full"
+            }
+            style={!theatreMode ? {
+              aspectRatio: `${Number(videoAspectRatio || 16 / 9).toFixed(5)}`,
+            } : undefined}
+          >
             <div
               className={theatreMode ? "relative flex items-center justify-center" : "relative w-full h-full"}
               style={theatreMode ? {
@@ -2048,14 +2670,15 @@ export default function MediaServerPlayer({
                 maxHeight: 'calc(100vh - 5rem)',
               } : undefined}
             >
-              {/* Ambient Glow Canvas Backdrop (YouTube Style Two-Layer Ping-Pong Crossfade) */}
-              {ambientMode && (
+              {/* Ambient Glow Canvas Backdrop (Theatre Mode keeps its scoped backdrop untouched) */}
+              {ambientMode && theatreMode && (
                 <div
-                  className={`absolute -top-8 lg:-top-14 inset-x-0 lg:-inset-x-8 -bottom-4 lg:-bottom-8 pointer-events-none -z-10 overflow-hidden transition-opacity duration-700 ease-out ${theatreMode ? 'rounded-none' : 'rounded-none lg:rounded-3xl'}`}
+                  className="absolute -top-8 lg:-top-12 inset-x-0 lg:-inset-x-6 -bottom-4 lg:-bottom-6 pointer-events-none -z-10 overflow-hidden transition-opacity duration-700 ease-out rounded-none"
                   style={{
-                    opacity: playerState === 'playing' ? 0.75 : 0.3,
-                    filter: 'blur(50px) saturate(2.0)',
-                    transform: 'scale(1.08)',
+                    opacity: playerState === 'playing' ? 0.72 : 0.28,
+                    filter: 'blur(42px) saturate(1.85)',
+                    transform: 'scale(1.08) translateZ(0)',
+                    willChange: 'opacity',
                   }}
                 >
                   <canvas
@@ -2088,10 +2711,10 @@ export default function MediaServerPlayer({
                   setSpeedMenuOpen(false);
                 }
               }}
-              className={`relative w-full h-full bg-black overflow-hidden shadow-2xl group transition-all duration-200 ${
+              className={`relative w-full h-full overflow-hidden shadow-2xl group transition-all duration-200 ${
                 theatreMode
-                  ? 'rounded-none border-0'
-                  : 'rounded-none border-0 lg:rounded-2xl lg:border lg:border-white/10'
+                  ? 'bg-black rounded-none border-0'
+                  : 'bg-transparent rounded-none lg:rounded-[4px] border-0'
               } ${(!showControls && playerState === 'playing') ? 'cursor-none [&_*]:!cursor-none' : ''}`}
             >
 
@@ -2110,7 +2733,9 @@ export default function MediaServerPlayer({
                 onTimeUpdate={handleTimeUpdate}
                 onEnded={handleEnded}
                 onError={handleError}
-                className="w-full h-full object-contain cursor-pointer"
+                className={`block w-full h-full cursor-pointer ${
+                  theatreMode ? 'object-contain' : 'object-cover'
+                }`}
               />
 
               {/* Subtitle Cue Overlay (Customizable size, color, background, opacity, and outline) */}
@@ -2233,8 +2858,213 @@ export default function MediaServerPlayer({
                 </div>
               )}
 
+              {/* Skip Intro Overlay (3s Corner Modal matching Up Next style) */}
+              {showSkipIntro && introRange && autoSkipIntro && !showUpNext && (
+                <div
+                  className="absolute bottom-20 sm:bottom-24 right-4 sm:right-6 z-40 animate-fade-in pointer-events-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between mb-1.5 px-0.5 gap-4">
+                    <span className="text-xs sm:text-sm font-extrabold text-white tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                      Skipping Intro
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowSkipIntro(false);
+                        skipIntroDismissedRef.current = true;
+                      }}
+                      className="text-[11px] sm:text-xs font-semibold text-gray-300 hover:text-white transition px-1.5 py-0.5 rounded cursor-pointer drop-shadow-md hover:underline"
+                    >
+                      Watch
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowSkipIntro(false);
+                      skipIntroDismissedRef.current = true;
+                      performSeek(introRange.end);
+                    }}
+                    className="relative w-48 sm:w-56 px-4 py-3 rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-2xl border border-sky-400/40 hover:border-sky-300 transition-all bg-[#0c101b]/95 backdrop-blur-md text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-white">Skip Intro</p>
+                      <p className="text-[10px] font-mono text-sky-300">
+                        Jump to {formatTime(introRange.end)} ({skipIntroCountdown}s)
+                      </p>
+                    </div>
+                    <div className="relative flex items-center justify-center w-9 h-9 shrink-0">
+                      <svg className="w-9 h-9 -rotate-90">
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="rgba(56, 189, 248, 0.25)"
+                          strokeWidth="2.5"
+                          fill="rgba(0, 0, 0, 0.45)"
+                        />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="#38bdf8"
+                          strokeWidth="2.5"
+                          fill="transparent"
+                          strokeDasharray={2 * Math.PI * 15}
+                          strokeDashoffset={2 * Math.PI * 15 * (1 - skipIntroCountdown / 3)}
+                          strokeLinecap="round"
+                          className="transition-all duration-1000 ease-linear"
+                        />
+                      </svg>
+                      <SkipForward size={13} fill="#38bdf8" className="text-sky-400 absolute" />
+                    </div>
+                  </button>
+                </div>
+              )}
+
+              {/* Skip Outro Overlay (3s Corner Modal when outroSkipToNext is off or no next episode) */}
+              {showSkipOutro && outroRange && autoSkipOutro && !showUpNext && (
+                <div
+                  className="absolute bottom-20 sm:bottom-24 right-4 sm:right-6 z-40 animate-fade-in pointer-events-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between mb-1.5 px-0.5 gap-4">
+                    <span className="text-xs sm:text-sm font-extrabold text-white tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                      Skipping Outro
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowSkipOutro(false);
+                        skipOutroDismissedRef.current = true;
+                      }}
+                      className="text-[11px] sm:text-xs font-semibold text-gray-300 hover:text-white transition px-1.5 py-0.5 rounded cursor-pointer drop-shadow-md hover:underline"
+                    >
+                      Watch
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowSkipOutro(false);
+                      skipOutroDismissedRef.current = true;
+                      performSeek(outroRange.end);
+                    }}
+                    className="relative w-48 sm:w-56 px-4 py-3 rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-2xl border border-pink-400/40 hover:border-pink-300 transition-all bg-[#0c101b]/95 backdrop-blur-md text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-white">Skip Outro</p>
+                      <p className="text-[10px] font-mono text-pink-300">
+                        Jump to {formatTime(outroRange.end)} ({skipOutroCountdown}s)
+                      </p>
+                    </div>
+                    <div className="relative flex items-center justify-center w-9 h-9 shrink-0">
+                      <svg className="w-9 h-9 -rotate-90">
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="rgba(244, 114, 182, 0.25)"
+                          strokeWidth="2.5"
+                          fill="rgba(0, 0, 0, 0.45)"
+                        />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="#f472b6"
+                          strokeWidth="2.5"
+                          fill="transparent"
+                          strokeDasharray={2 * Math.PI * 15}
+                          strokeDashoffset={2 * Math.PI * 15 * (1 - skipOutroCountdown / 3)}
+                          strokeLinecap="round"
+                          className="transition-all duration-1000 ease-linear"
+                        />
+                      </svg>
+                      <SkipForward size={13} fill="#f472b6" className="text-pink-400 absolute" />
+                    </div>
+                  </button>
+                </div>
+              )}
+
+              {/* Custom / Extra Skip Overlay (3s Corner Modal for Song, Filler, Flashback, etc.) */}
+              {activeCustomSkip && !showSkipIntro && !showSkipOutro && !showUpNext && (
+                <div
+                  className="absolute bottom-20 sm:bottom-24 right-4 sm:right-6 z-40 animate-fade-in pointer-events-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between mb-1.5 px-0.5 gap-4">
+                    <span className="text-xs sm:text-sm font-extrabold text-white tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] truncate max-w-[160px]">
+                      Skipping {activeCustomSkip.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        dismissedCustomSkipsRef.current.add(activeCustomSkip.id);
+                        setActiveCustomSkip(null);
+                      }}
+                      className="text-[11px] sm:text-xs font-semibold text-gray-300 hover:text-white transition px-1.5 py-0.5 rounded cursor-pointer drop-shadow-md hover:underline shrink-0"
+                    >
+                      Watch
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const target = activeCustomSkip;
+                      dismissedCustomSkipsRef.current.add(target.id);
+                      setActiveCustomSkip(null);
+                      performSeek(target.end);
+                    }}
+                    className="relative w-52 sm:w-60 px-4 py-3 rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-2xl border border-amber-400/40 hover:border-amber-300 transition-all bg-[#0c101b]/95 backdrop-blur-md text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">Skip {activeCustomSkip.name}</p>
+                      <p className="text-[10px] font-mono text-amber-300">
+                        Jump to {formatTime(activeCustomSkip.end)} ({customSkipCountdown}s)
+                      </p>
+                    </div>
+                    <div className="relative flex items-center justify-center w-9 h-9 shrink-0">
+                      <svg className="w-9 h-9 -rotate-90">
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="rgba(245, 158, 11, 0.25)"
+                          strokeWidth="2.5"
+                          fill="rgba(0, 0, 0, 0.45)"
+                        />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke="#f59e0b"
+                          strokeWidth="2.5"
+                          fill="transparent"
+                          strokeDasharray={2 * Math.PI * 15}
+                          strokeDashoffset={2 * Math.PI * 15 * (1 - customSkipCountdown / 3)}
+                          strokeLinecap="round"
+                          className="transition-all duration-1000 ease-linear"
+                        />
+                      </svg>
+                      <SkipForward size={13} fill="#f59e0b" className="text-amber-400 absolute" />
+                    </div>
+                  </button>
+                </div>
+              )}
+
               {/* Up Next Overlay (Bottom-Right, fully clear of top Prev/Next/Watched buttons) */}
-              {showUpNext && nextEpisode && autoNext && (
+              {showUpNext && nextEpisode && (autoNext || autoSkipOutro) && (
                 <div
                   className="absolute bottom-20 sm:bottom-24 right-4 sm:right-6 z-40 animate-fade-in pointer-events-auto"
                   onClick={(e) => e.stopPropagation()}
@@ -2305,7 +3135,7 @@ export default function MediaServerPlayer({
                             strokeWidth="2.5"
                             fill="transparent"
                             strokeDasharray={2 * Math.PI * 18}
-                            strokeDashoffset={2 * Math.PI * 18 * (1 - upNextCountdown / 10)}
+                            strokeDashoffset={2 * Math.PI * 18 * (1 - upNextCountdown / (upNextMaxCountdown || 10))}
                             strokeLinecap="round"
                             className="sm:hidden transition-all duration-1000 ease-linear"
                           />
@@ -2326,7 +3156,7 @@ export default function MediaServerPlayer({
                             strokeWidth="3"
                             fill="transparent"
                             strokeDasharray={2 * Math.PI * 20}
-                            strokeDashoffset={2 * Math.PI * 20 * (1 - upNextCountdown / 10)}
+                            strokeDashoffset={2 * Math.PI * 20 * (1 - upNextCountdown / (upNextMaxCountdown || 10))}
                             strokeLinecap="round"
                             className="hidden sm:block transition-all duration-1000 ease-linear"
                           />
@@ -2456,51 +3286,149 @@ export default function MediaServerPlayer({
                 {/* Player Bottom Bar */}
                 <div className="relative z-10 px-3 sm:px-5 pb-3 pt-1 space-y-2 pointer-events-auto">
 
-                  {/* Yellow Seekbar */}
-                  <div
-                    ref={progressBarRef}
-                    onMouseDown={handleSeekStart}
-                    onTouchStart={handleSeekStart}
-                    onMouseMove={handleTimelineMouseMove}
-                    onMouseLeave={handleTimelineMouseLeave}
-                    className="relative group/timeline py-2.5 -my-2.5 flex items-center cursor-pointer select-none"
-                  >
-                    {/* Time Preview Tooltip (Image 2) */}
-                    {hoverSeekTime !== null && hoverSeekPos !== null && (
-                      <div
-                        className="absolute bottom-full mb-2 pointer-events-none z-30 transition-all duration-75 flex flex-col items-center select-none"
-                        style={{
-                          left: `${Math.max(1.5, Math.min(98.5, hoverSeekPos))}%`,
-                          transform: 'translateX(-50%)',
-                        }}
-                      >
-                        <div className="bg-white text-black px-2 py-0.5 rounded shadow-xl text-[11px] font-bold font-mono tracking-tight leading-tight">
-                          {formatTime(hoverSeekTime)}
-                        </div>
-                        {/* Downward triangle/arrow pointing to timeline */}
-                        <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-white -mt-0.5" />
-                      </div>
-                    )}
+                  {/* Yellow Seekbar (with Next Episode icon beside it in Theatre Mode) */}
+                  <div className="flex items-center gap-3">
+                    <div
+                      ref={progressBarRef}
+                      onMouseDown={handleSeekStart}
+                      onTouchStart={handleSeekStart}
+                      onMouseMove={handleTimelineMouseMove}
+                      onMouseLeave={handleTimelineMouseLeave}
+                      className="relative flex-1 group/timeline py-2.5 -my-2.5 flex items-center cursor-pointer select-none"
+                    >
+                      {/* YouTube-Style VTT Thumbnail + Time Preview Tooltip */}
+                      {hoverSeekTime !== null && hoverSeekPos !== null && (() => {
+                        const rawCue = vttCues.length > 0
+                          ? vttCues.find((c) => hoverSeekTime >= c.start && hoverSeekTime < c.end) || vttCues[vttCues.length - 1]
+                          : null;
+                        const cue = rawCue && rawCue.w > 0 && rawCue.h > 0 ? rawCue : null;
+                        const barWidth = progressBarRef.current?.clientWidth || 0;
+                        const isCompactBar = barWidth > 0
+                          ? barWidth < 520
+                          : (typeof window !== 'undefined' && window.innerWidth < 640);
+                        const baseW = isCompactBar ? 120 : 160;
+                        const previewW = barWidth > 0 ? Math.min(baseW, Math.max(72, Math.floor(barWidth - 8))) : baseW;
+                        const previewH = Math.round(previewW * (9 / 16));
+                        const tileScale = cue ? Math.min(previewW / cue.w, previewH / cue.h) : 1;
+                        const tooltipW = cue ? previewW : 52;
+                        const halfW = tooltipW / 2;
+                        const leftPos = barWidth > 0
+                          ? `${barWidth > tooltipW
+                              ? Math.max(halfW, Math.min(barWidth - halfW, (hoverSeekPos / 100) * barWidth))
+                              : barWidth / 2}px`
+                          : `${Math.max(cue ? 18 : 4, Math.min(cue ? 82 : 96, hoverSeekPos))}%`;
+                        return (
+                          <div
+                            className="absolute bottom-full mb-2.5 pointer-events-none z-30 flex flex-col items-center select-none"
+                            style={{
+                              left: leftPos,
+                              transform: 'translateX(-50%)',
+                              maxWidth: '100%',
+                            }}
+                          >
+                            {cue && (
+                              <div
+                                className="mb-1.5 border border-white/25 bg-black shadow-2xl overflow-hidden flex items-center justify-center shrink-0"
+                                style={{
+                                  width: `${previewW}px`,
+                                  height: `${previewH}px`,
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    width: `${cue.w}px`,
+                                    height: `${cue.h}px`,
+                                    flexShrink: 0,
+                                    backgroundImage: `url(${cue.url})`,
+                                    backgroundPosition: `-${cue.x}px -${cue.y}px`,
+                                    backgroundRepeat: 'no-repeat',
+                                    transform: `scale(${tileScale})`,
+                                    transformOrigin: 'center center',
+                                  }}
+                                />
+                              </div>
+                            )}
+                            <div className="bg-white text-black px-2 py-0.5 rounded shadow-xl text-[11px] font-bold font-mono tracking-tight leading-tight whitespace-nowrap">
+                              {formatTime(hoverSeekTime)}
+                            </div>
+                            {/* Downward triangle/arrow pointing to timeline */}
+                            <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-white -mt-0.5" />
+                          </div>
+                        );
+                      })()}
 
-                    {/* Thin Background Track */}
-                    <div className="w-full h-[3px] group-hover/timeline:h-[5px] bg-white/20 rounded-full relative transition-all duration-150 overflow-hidden">
-                      {/* Buffer Line */}
+                      {/* Thin Background Track */}
+                      <div className="w-full h-[3px] group-hover/timeline:h-[5px] bg-white/20 rounded-full relative transition-all duration-150 overflow-hidden">
+                        {/* Buffer Line */}
+                        <div
+                          className="absolute left-0 top-0 bottom-0 bg-white/40 rounded-full pointer-events-none"
+                          style={{ width: `${bufferPercent}%` }}
+                        />
+                        {/* Intro Coloured Range (#38bdf8 sky blue) */}
+                        {introRange && effectiveDuration > 0 && (
+                          <div
+                            className="absolute top-0 bottom-0 bg-sky-400/90 pointer-events-none z-[1]"
+                            style={{
+                              left: `${Math.max(0, Math.min(100, (introRange.start / effectiveDuration) * 100))}%`,
+                              width: `${Math.max(0.5, Math.min(100, ((introRange.end - introRange.start) / effectiveDuration) * 100))}%`,
+                            }}
+                          />
+                        )}
+                        {/* Outro Coloured Range (#f472b6 pink) */}
+                        {outroRange && effectiveDuration > 0 && (
+                          <div
+                            className="absolute top-0 bottom-0 bg-pink-400/90 pointer-events-none z-[1]"
+                            style={{
+                              left: `${Math.max(0, Math.min(100, (outroRange.start / effectiveDuration) * 100))}%`,
+                              width: `${Math.max(0.5, Math.min(100, ((outroRange.end - outroRange.start) / effectiveDuration) * 100))}%`,
+                            }}
+                          />
+                        )}
+                        {/* Custom / Extra Skip Ranges (#f59e0b amber) */}
+                        {effectiveDuration > 0 && customSkipRanges.map((seg) => (
+                          <div
+                            key={seg.id}
+                            title={`${seg.name} (${formatTime(seg.start)}–${formatTime(seg.end)})`}
+                            className="absolute top-0 bottom-0 bg-amber-400/90 pointer-events-none z-[1]"
+                            style={{
+                              left: `${Math.max(0, Math.min(100, (seg.start / effectiveDuration) * 100))}%`,
+                              width: `${Math.max(0.5, Math.min(100, ((seg.end - seg.start) / effectiveDuration) * 100))}%`,
+                            }}
+                          />
+                        ))}
+                        {/* Yellow Active Progress Line (Watched Section) */}
+                        <div
+                          className="absolute left-0 top-0 bottom-0 bg-[#ffd000] rounded-full pointer-events-none z-[2] shadow-[0_0_8px_rgba(255,208,0,0.85)]"
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+
+                      {/* Scrubber Knob */}
                       <div
-                        className="absolute left-0 top-0 bottom-0 bg-white/40 rounded-full pointer-events-none"
-                        style={{ width: `${bufferPercent}%` }}
-                      />
-                      {/* Yellow Active Progress Line (Watched Section) */}
-                      <div
-                        className="absolute left-0 top-0 bottom-0 bg-[#ffd000] rounded-full pointer-events-none shadow-[0_0_8px_rgba(255,208,0,0.85)]"
-                        style={{ width: `${progressPercent}%` }}
+                        className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-[#ffd000] rounded-full shadow-[0_0_6px_rgba(255,208,0,0.95)] cursor-grab active:cursor-grabbing hover:scale-125 transition-transform pointer-events-none"
+                        style={{ left: `calc(${progressPercent}% - 6px)` }}
                       />
                     </div>
 
-                    {/* Scrubber Knob */}
-                    <div
-                      className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-[#ffd000] rounded-full shadow-[0_0_6px_rgba(255,208,0,0.95)] cursor-grab active:cursor-grabbing hover:scale-125 transition-transform pointer-events-none"
-                      style={{ left: `calc(${progressPercent}% - 6px)` }}
-                    />
+                    {theatreMode && !episode?.isMovie && localEpisodes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (nextEpisode && onEpisodeChange) onEpisodeChange(nextEpisode);
+                        }}
+                        disabled={!nextEpisode}
+                        className="p-1 text-white hover:text-[#ffd000] transition cursor-pointer flex items-center justify-center shrink-0 disabled:opacity-30 disabled:cursor-not-allowed"
+                        title={
+                          nextEpisode
+                            ? `Next Episode (Ep ${visibleEpisodes.find(e => e.id === nextEpisode.id)?.folderEpNum || nextEpisode.episodeNumber || (currentIndex + 2)})`
+                            : 'No Next Episode'
+                        }
+                        aria-label={nextEpisode ? 'Next Episode' : 'No Next Episode'}
+                      >
+                        <SkipForward size={15} fill="currentColor" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Controls Row */}
@@ -2946,313 +3874,387 @@ export default function MediaServerPlayer({
             </div>
           </div>
 
-          {/* 2. Below Video: Quick Controls Bar */}
-          <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 lg:px-2 text-xs text-gray-300 ${theatreMode ? 'hidden' : ''}`}>
+          {/* 2. Below Video: Utility Controls Bar (Transparent, frameless icon-only toggles, hidden in Theatre Mode) */}
+          <div className={`px-3 sm:px-4 lg:px-1 py-1.5 flex flex-wrap items-center justify-between gap-2 ${theatreMode ? 'hidden' : ''}`}>
 
-            {/* Left Toggles: Light, Ambient, Auto Play, Auto Next, Theatre Mode */}
-            <div className="flex flex-wrap items-center gap-4">
-
-              {/* Light On / Off Toggle */}
+            {/* Left Toggles: Pure icon-only buttons — no background, no border */}
+            <div className="flex flex-wrap items-center gap-3 sm:gap-3.5">
+              {/* Light On / Off */}
               <button
+                type="button"
                 onClick={() => setLightOn(prev => !prev)}
-                className="flex items-center gap-1.5 hover:text-white transition cursor-pointer font-medium"
+                aria-label={`Light: ${lightOn ? 'On' : 'Off'}`}
+                aria-pressed={lightOn}
+                title={`Light: ${lightOn ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  lightOn ? 'text-amber-300 hover:text-amber-200' : 'text-slate-500 hover:text-slate-200'
+                }`}
               >
-                <Lightbulb size={15} className={lightOn ? 'text-yellow-400' : 'text-gray-500'} />
-                <span>Light</span>
-                <span className={`font-bold ${lightOn ? 'text-[#f472b6]' : 'text-gray-400'}`}>
-                  {lightOn ? 'On' : 'Off'}
-                </span>
+                <Lightbulb size={17} />
               </button>
 
-              {/* Ambient Light Mode Toggle (YouTube Style) */}
+              {/* Ambient Glow */}
               <button
+                type="button"
                 onClick={toggleAmbientMode}
-                className="flex items-center gap-1.5 hover:text-white transition cursor-pointer font-medium"
-                title="Toggle YouTube-style Ambient Canvas Glow"
+                aria-label={`Ambient Glow: ${ambientMode ? 'On' : 'Off'}`}
+                aria-pressed={ambientMode}
+                title={`Ambient Glow: ${ambientMode ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  ambientMode ? 'text-amber-300 hover:text-amber-200' : 'text-slate-500 hover:text-slate-200'
+                }`}
               >
-                <Sparkles size={15} className={ambientMode ? 'text-amber-300 animate-pulse' : 'text-gray-500'} />
-                <span>Ambient</span>
-                <span className={`font-bold ${ambientMode ? 'text-amber-300' : 'text-gray-400'}`}>
-                  {ambientMode ? 'On' : 'Off'}
-                </span>
+                <Sparkles size={17} />
               </button>
 
               {/* Auto Play */}
               <button
+                type="button"
                 onClick={() => setAutoPlay(prev => !prev)}
-                className="flex items-center gap-1 hover:text-white transition cursor-pointer font-medium"
+                aria-label={`Auto Play: ${autoPlay ? 'On' : 'Off'}`}
+                aria-pressed={autoPlay}
+                title={`Auto Play: ${autoPlay ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  autoPlay ? 'text-[#c4b5fd] hover:text-white' : 'text-slate-500 hover:text-slate-200'
+                }`}
               >
-                <span>Auto Play</span>
-                <span className={`font-bold ${autoPlay ? 'text-[#f472b6]' : 'text-gray-400'}`}>
-                  {autoPlay ? 'On' : 'Off'}
-                </span>
+                <Play size={16} fill={autoPlay ? 'currentColor' : 'none'} />
               </button>
 
               {/* Auto Next */}
               <button
+                type="button"
                 onClick={() => setAutoNext(prev => !prev)}
-                className="flex items-center gap-1 hover:text-white transition cursor-pointer font-medium"
+                aria-label={`Auto Next: ${autoNext ? 'On' : 'Off'}`}
+                aria-pressed={autoNext}
+                title={`Auto Next: ${autoNext ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  autoNext ? 'text-[#c4b5fd] hover:text-white' : 'text-slate-500 hover:text-slate-200'
+                }`}
               >
-                <span>Auto Next</span>
-                <span className={`font-bold ${autoNext ? 'text-[#f472b6]' : 'text-gray-400'}`}>
-                  {autoNext ? 'On' : 'Off'}
-                </span>
+                <ListEnd size={17} />
               </button>
 
-              {/* Theatre Mode Toggle (Replaced Auto Skip Intro) */}
+              {/* Auto Skip Intro */}
               <button
-                onClick={() => toggleTheatreMode()}
-                className="flex items-center gap-1.5 hover:text-white transition cursor-pointer font-medium"
-                title="Theatre Mode (T)"
+                type="button"
+                onClick={toggleAutoSkipIntro}
+                aria-label={`Auto Skip Intro: ${autoSkipIntro ? 'On' : 'Off'}`}
+                aria-pressed={autoSkipIntro}
+                title={`Auto Skip Intro: ${autoSkipIntro ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  autoSkipIntro ? 'text-sky-400 hover:text-sky-300' : 'text-slate-500 hover:text-slate-200'
+                }`}
               >
-                <Maximize2 size={14} className={theatreMode ? 'text-[#f472b6]' : 'text-gray-400'} />
-                <span>Theatre Mode</span>
-                <span className={`font-bold ${theatreMode ? 'text-[#f472b6]' : 'text-gray-400'}`}>
-                  {theatreMode ? 'On' : 'Off'}
-                </span>
+                <FastForward size={16} />
+              </button>
+
+              {/* Auto Skip Outro */}
+              <button
+                type="button"
+                onClick={toggleAutoSkipOutro}
+                aria-label={`Auto Skip Outro: ${autoSkipOutro ? 'On' : 'Off'}`}
+                aria-pressed={autoSkipOutro}
+                title={`Auto Skip Outro: ${autoSkipOutro ? 'On' : 'Off'}`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  autoSkipOutro ? 'text-pink-400 hover:text-pink-300' : 'text-slate-500 hover:text-slate-200'
+                }`}
+              >
+                <ArrowRightToLine size={16} />
+              </button>
+
+              {/* Theatre Mode */}
+              <button
+                type="button"
+                onClick={() => toggleTheatreMode()}
+                aria-label={`Theatre Mode: ${theatreMode ? 'On' : 'Off'}`}
+                aria-pressed={theatreMode}
+                title={`Theatre Mode: ${theatreMode ? 'On' : 'Off'} (T)`}
+                className={`p-1 flex items-center justify-center transition-colors cursor-pointer ${
+                  theatreMode ? 'text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Maximize2 size={16} />
               </button>
             </div>
 
             {/* Right Buttons: Prev, Next, Watched/Unwatched Marker */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs">
               <button
+                type="button"
                 onClick={() => prevEpisode && onEpisodeChange && onEpisodeChange(prevEpisode)}
                 disabled={!prevEpisode}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl liquid-glass-item text-white font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="h-8 px-2.5 rounded-[4px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-white/25 text-slate-200 font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
                 <SkipBack size={13} fill="currentColor" />
                 <span>Prev</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => nextEpisode && onEpisodeChange && onEpisodeChange(nextEpisode)}
                 disabled={!nextEpisode}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl liquid-glass-item text-white font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="h-8 px-2.5 rounded-[4px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-white/25 text-slate-200 font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
                 <span>Next</span>
                 <SkipForward size={13} fill="currentColor" />
               </button>
 
-              {/* Watched / Unwatched Toggle Marker */}
               <button
+                type="button"
                 onClick={handleToggleWatched}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border ${isCurrentWatched
-                  ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/35 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
-                  : 'liquid-glass-item text-gray-300 hover:text-white'
+                className={`h-8 px-3 rounded-[4px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer border ${isCurrentWatched
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                  : 'bg-white/[0.06] border-white/10 text-slate-300 hover:text-white hover:border-white/25 hover:bg-white/[0.12]'
                   }`}
                 title={isCurrentWatched ? 'Click to mark as Unwatched' : 'Click to mark as Watched'}
               >
-                <CheckCircle2 size={14} className={isCurrentWatched ? 'text-emerald-400' : 'text-gray-400'} />
+                <CheckCircle2 size={13} className={isCurrentWatched ? 'text-emerald-400' : 'text-slate-400'} />
                 <span>{isCurrentWatched ? 'Watched' : 'Mark Watched'}</span>
               </button>
-
-              {/* Host Health Indicator */}
-              <span className="hidden sm:flex items-center gap-1.5 text-[11px] font-bold text-gray-400">
-                <span className={`w-2 h-2 rounded-full ${serverHealth === 'online' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                Windows Host
-              </span>
             </div>
-
           </div>
 
-          {/* 3. Pink Banner: "You are watching Episode X" + SUB, AUDIO, SPEED Options (Liquid Glass Effect with Ambient Sheen) */}
-          <div className={`transparent-liquid-glass mx-2.5 sm:mx-4 lg:mx-0 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center gap-5 shadow-2xl relative overflow-hidden ${theatreMode ? 'hidden' : ''}`}>
-
-            {/* Subtle Ambient Liquid Sheen Reflections inside SUB/AUDIO/SPEED section */}
-            <div className="absolute -top-16 -left-16 w-44 h-44 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-16 -right-16 w-44 h-44 bg-pink-500/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute top-1/2 left-1/3 -translate-y-1/2 w-64 h-32 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-
-            {/* Left Pink Card: "You are watching Episode X" with Liquid Glass Effect */}
-            <div className="bg-gradient-to-br from-pink-500/25 via-purple-500/20 to-pink-500/10 backdrop-blur-xl border border-pink-400/30 text-white px-5 py-3 rounded-2xl shrink-0 shadow-lg relative z-10">
-              <div className="text-[11px] font-bold tracking-wider uppercase text-pink-300">
-                You are watching
-              </div>
-              <div className="text-base sm:text-lg font-black text-white">
-                Episode {visibleEpisodes.find(e => e.id === episode?.id)?.folderEpNum || episode?.episodeNumber || (currentIndex + 1)}
-              </div>
-            </div>
-
-            {/* Right Controls: SUB, AUDIO, SPEED Pills */}
-            <div className="flex-1 space-y-3 w-full relative z-10">
-
-              {/* SUBTITLE Options */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-extrabold text-gray-300 flex items-center gap-1 shrink-0 uppercase tracking-wider text-[11px]">
-                  <Subtitles size={14} className="text-[#f472b6]" />
-                  SUB:
+          {/* 3. Stream Control Deck (translucent so ambient light shines through) */}
+          <div className={`mx-3 sm:mx-4 lg:mx-0 bg-[#0b0f19]/40 backdrop-blur-md border border-white/10 rounded-[4px] overflow-hidden divide-y divide-white/[0.08] ${theatreMode ? 'hidden' : ''}`}>
+            {/* Now Playing Header Strip */}
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-black/25">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#a78bfa] shrink-0">
+                  Now Playing
                 </span>
-
-                <button
-                  onClick={() => setSelectedSubtitleIndex(-1)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer border ${selectedSubtitleIndex === -1
-                    ? 'bg-[#f472b6] text-black border-[#f472b6] shadow-[0_0_12px_rgba(244,114,182,0.6)] font-black'
-                    : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                    }`}
-                >
-                  Off
-                </button>
-
-                {subtitleTracks.map((track) => {
-                  const isSelected = selectedSubtitleIndex === track.index;
-                  return (
-                    <button
-                      key={track.index}
-                      onClick={() => setSelectedSubtitleIndex(track.index)}
-                      className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer border ${isSelected
-                        ? 'bg-[#f472b6] text-black border-[#f472b6] shadow-[0_0_12px_rgba(244,114,182,0.6)] font-black'
-                        : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                        }`}
-                    >
-                      {track.title || `Track ${track.index + 1}`}
-                    </button>
-                  );
-                })}
-
-                {/* Subtitle Appearance Settings Button */}
-                <button
-                  onClick={() => setSubSettingsOpen(true)}
-                  className="px-2.5 py-1 rounded-xl text-xs font-bold liquid-glass-item text-gray-300 hover:text-white border border-white/10 flex items-center gap-1 transition cursor-pointer"
-                  title="Subtitle Style & Sync Settings"
-                >
-                  <SlidersHorizontal size={13} className="text-[#f472b6]" />
-                  <span>Style & Sync</span>
-                </button>
-
-                {subtitleTracks.length === 0 && (
-                  <span className="text-gray-500 text-[11px] italic">No embedded subtitles</span>
+                <span className="text-sm font-semibold text-white whitespace-nowrap">
+                  Episode {visibleEpisodes.find(e => e.id === episode?.id)?.folderEpNum || episode?.episodeNumber || (currentIndex + 1)}
+                </span>
+                {(episode?.title || episode?.fileName) && (
+                  <span className="text-xs text-slate-400 truncate max-w-xs sm:max-w-md font-mono hidden sm:inline">
+                    {episode.title || episode.fileName}
+                  </span>
                 )}
               </div>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {canWrite && episode?.filePath && !String(episode.filePath).startsWith('youtube://') && vttChecked && !hasCurrentVtt && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPlayerVttModal(true)}
+                    className="h-7 px-2.5 rounded-[4px] border border-[#7c5cff]/40 hover:border-[#a78bfa] bg-[#7c5cff]/15 hover:bg-[#7c5cff]/25 text-[11px] font-medium text-[#ddd6fe] hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                    title="Generate WebVTT timeline thumbnail previews"
+                  >
+                    <ImageIcon size={12} className="text-[#a78bfa]" />
+                    <span>Create VTT</span>
+                  </button>
+                )}
 
-              {/* AUDIO Options */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-extrabold text-gray-300 flex items-center gap-1 shrink-0 uppercase tracking-wider text-[11px]">
-                  <Volume2 size={14} className="text-cyan-400" />
-                  AUDIO:
-                </span>
+                {canWrite && playerToolItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPlayerIoModal(true)}
+                    className="h-7 px-2.5 rounded-[4px] border border-white/15 hover:border-sky-400/50 bg-black/30 hover:bg-sky-500/15 text-[11px] font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                    title="Configure Intro & Outro timestamps"
+                  >
+                    <Scissors size={12} className="text-sky-400" />
+                    <span>Intro / Outro</span>
+                  </button>
+                )}
 
                 <button
-                  onClick={() => setSelectedAudioIndex(null)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer border ${selectedAudioIndex === null
-                    ? 'bg-cyan-400 text-black border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.6)] font-black'
-                    : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                    }`}
+                  type="button"
+                  onClick={() => setSubSettingsOpen(true)}
+                  className="h-7 px-2.5 rounded-[4px] border border-white/15 hover:border-white/30 bg-black/30 text-[11px] font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  title="Subtitle Style & Sync Settings"
                 >
-                  Default
+                  <SlidersHorizontal size={12} className="text-[#a78bfa]" />
+                  <span>Style &amp; Sync</span>
                 </button>
-
-                {audioTracks.map((track) => {
-                  const isSelected = selectedAudioIndex === track.index;
-                  return (
-                    <button
-                      key={track.index}
-                      onClick={() => setSelectedAudioIndex(track.index)}
-                      className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer border ${isSelected
-                        ? 'bg-cyan-400 text-black border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.6)] font-black'
-                        : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                        }`}
-                    >
-                      {track.title || `Audio ${track.index}`}
-                    </button>
-                  );
-                })}
               </div>
-
-              {/* SPEED Options (Presets + Custom Speed up to 10x!) */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-extrabold text-gray-300 flex items-center gap-1 shrink-0 uppercase tracking-wider text-[11px]">
-                  <RotateCw size={14} className="text-amber-400" />
-                  SPEED:
-                </span>
-
-                {[0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0].map((spd) => {
-                  const isSelected = playbackSpeed === spd;
-                  return (
-                    <button
-                      key={spd}
-                      onClick={() => handleSpeedChange(spd, true)}
-                      className={`px-2.5 py-0.5 rounded-xl text-xs font-bold transition cursor-pointer border ${isSelected
-                        ? 'bg-amber-400 text-black border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.6)] font-black'
-                        : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                        }`}
-                    >
-                      {spd === 1 || spd === 2 || spd === 3 || spd === 5 || spd === 10 ? `${spd}x` : `${spd.toFixed(2)}x`}
-                    </button>
-                  );
-                })}
-
-                {/* Custom Speed Input up to 10x */}
-                <div className="flex items-center gap-1 liquid-glass-item border border-white/10 rounded-xl px-2 py-0.5">
-                  <span className="text-gray-400 text-[10px] font-semibold">Custom:</span>
-                  <input
-                    type="number"
-                    min="0.25"
-                    max="10.0"
-                    step="0.25"
-                    value={customSpeedInput}
-                    onChange={(e) => {
-                      setCustomSpeedInput(e.target.value);
-                      const parsed = parseFloat(e.target.value);
-                      if (!isNaN(parsed) && parsed >= 0.25 && parsed <= 10.0) {
-                        handleSpeedChange(parsed, true);
-                      }
-                    }}
-                    className="w-12 bg-transparent text-white font-bold text-xs focus:outline-none text-center"
-                    placeholder="1.0"
-                  />
-                  <span className="text-gray-400 text-xs">x</span>
-                </div>
-              </div>
-
-              {/* UP NEXT TIMING Options (Presets: 20s, 60s, 120s + Custom input) */}
-              <div className="flex flex-wrap items-center gap-2 text-xs pt-1 border-t border-white/5">
-                <span className="font-extrabold text-gray-300 flex items-center gap-1 shrink-0 uppercase tracking-wider text-[11px]">
-                  <Clock size={14} className="text-pink-400" />
-                  UP NEXT:
-                </span>
-
-                {[20, 60, 120].map((secs) => {
-                  const isSelected = upNextTimingSeconds === secs;
-                  return (
-                    <button
-                      key={secs}
-                      onClick={() => handleUpNextTimingChange(secs)}
-                      className={`px-2.5 py-0.5 rounded-xl text-xs font-bold transition cursor-pointer border ${isSelected
-                        ? 'bg-[#f472b6] text-black border-[#f472b6] shadow-[0_0_12px_rgba(244,114,182,0.6)] font-black'
-                        : 'liquid-glass-item text-gray-300 border-white/10 hover:text-white'
-                        }`}
-                      title={`Show Up Next modal ${secs} seconds before the video ends`}
-                    >
-                      {secs}s before
-                    </button>
-                  );
-                })}
-
-                {/* Custom Up Next Timing Input */}
-                <div className="flex items-center gap-1 liquid-glass-item border border-white/10 rounded-xl px-2 py-0.5" title="Custom seconds before video end to show Up Next">
-                  <span className="text-gray-400 text-[10px] font-semibold">Custom:</span>
-                  <input
-                    type="number"
-                    min="5"
-                    max="600"
-                    step="5"
-                    value={customUpNextTimingInput}
-                    onChange={(e) => {
-                      setCustomUpNextTimingInput(e.target.value);
-                      const parsed = parseInt(e.target.value, 10);
-                      if (!isNaN(parsed) && parsed >= 5 && parsed <= 600) {
-                        handleUpNextTimingChange(parsed);
-                      }
-                    }}
-                    className="w-12 bg-transparent text-white font-bold text-xs focus:outline-none text-center"
-                    placeholder="60"
-                  />
-                  <span className="text-gray-400 text-xs">s</span>
-                </div>
-              </div>
-
             </div>
 
+            {canWrite && playerToolItems.length > 0 && (
+              <ManageFolderTools
+                hideButtons={true}
+                openVtt={showPlayerVttModal}
+                onOpenVttChange={(open) => {
+                  setShowPlayerVttModal(open);
+                  if (!open) setVttRefreshKey((k) => k + 1);
+                }}
+                openIo={showPlayerIoModal}
+                onOpenIoChange={setShowPlayerIoModal}
+                items={playerToolItems}
+                mediaLabel={isPlayerMovie ? 'Movie' : 'Episode'}
+                title={parentItem?.title || episode?.title || ''}
+                rootFolderPath={playerRootFolderPath}
+                onSaveIntroOutro={handleSaveIntroOutroFromPlayer}
+              />
+            )}
+
+            {/* SUBTITLE Row */}
+            <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="w-20 shrink-0 font-semibold text-slate-400 uppercase tracking-[0.1em] text-[10px] flex items-center gap-1.5">
+                <Subtitles size={12} className="text-[#a78bfa]" />
+                Sub
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setSelectedSubtitleIndex(-1)}
+                className={`h-7 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors cursor-pointer border ${selectedSubtitleIndex === -1
+                  ? 'bg-[#7c5cff] text-white border-[#7c5cff]'
+                  : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                  }`}
+              >
+                Off
+              </button>
+
+              {subtitleTracks.map((track) => {
+                const isSelected = selectedSubtitleIndex === track.index;
+                return (
+                  <button
+                    key={track.index}
+                    type="button"
+                    onClick={() => setSelectedSubtitleIndex(track.index)}
+                    className={`h-7 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors cursor-pointer border ${isSelected
+                      ? 'bg-[#7c5cff] text-white border-[#7c5cff]'
+                      : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                      }`}
+                  >
+                    {track.title || `Track ${track.index + 1}`}
+                  </button>
+                );
+              })}
+
+              {subtitleTracks.length === 0 && (
+                <span className="text-slate-500 text-[11px]">No embedded subtitles</span>
+              )}
+            </div>
+
+            {/* AUDIO Row */}
+            <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="w-20 shrink-0 font-semibold text-slate-400 uppercase tracking-[0.1em] text-[10px] flex items-center gap-1.5">
+                <Volume2 size={12} className="text-sky-400" />
+                Audio
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setSelectedAudioIndex(null)}
+                className={`h-7 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors cursor-pointer border ${selectedAudioIndex === null
+                  ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
+                  : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                  }`}
+              >
+                Default
+              </button>
+
+              {audioTracks.map((track) => {
+                const isSelected = selectedAudioIndex === track.index;
+                return (
+                  <button
+                    key={track.index}
+                    type="button"
+                    onClick={() => setSelectedAudioIndex(track.index)}
+                    className={`h-7 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors cursor-pointer border ${isSelected
+                      ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
+                      : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                      }`}
+                  >
+                    {track.title || `Audio ${track.index}`}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* SPEED Row */}
+            <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="w-20 shrink-0 font-semibold text-slate-400 uppercase tracking-[0.1em] text-[10px] flex items-center gap-1.5">
+                <RotateCw size={12} className="text-amber-400" />
+                Speed
+              </span>
+
+              {[0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0].map((spd) => {
+                const isSelected = playbackSpeed === spd;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => handleSpeedChange(spd, true)}
+                    className={`h-7 px-2 rounded-[4px] text-[11px] font-mono transition-colors cursor-pointer border ${isSelected
+                      ? 'bg-amber-400/20 text-amber-200 border-amber-400/50 font-semibold'
+                      : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                      }`}
+                  >
+                    {spd === 1 || spd === 2 || spd === 3 || spd === 5 || spd === 10 ? `${spd}x` : `${spd.toFixed(2)}x`}
+                  </button>
+                );
+              })}
+
+              <div className="flex items-center gap-1 h-7 bg-black/30 border border-white/15 rounded-[4px] px-2 ml-1">
+                <span className="text-slate-500 text-[10px]">Custom</span>
+                <input
+                  type="number"
+                  min="0.25"
+                  max="10.0"
+                  step="0.25"
+                  value={customSpeedInput}
+                  onChange={(e) => {
+                    setCustomSpeedInput(e.target.value);
+                    const parsed = parseFloat(e.target.value);
+                    if (!isNaN(parsed) && parsed >= 0.25 && parsed <= 10.0) {
+                      handleSpeedChange(parsed, true);
+                    }
+                  }}
+                  className="w-11 bg-transparent text-white font-mono text-[11px] focus:outline-none text-center"
+                  placeholder="1.0"
+                />
+                <span className="text-slate-500 text-[10px]">x</span>
+              </div>
+            </div>
+
+            {/* UP NEXT TIMING Row */}
+            <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="w-20 shrink-0 font-semibold text-slate-400 uppercase tracking-[0.1em] text-[10px] flex items-center gap-1.5">
+                <Clock size={12} className="text-pink-400" />
+                Up Next
+              </span>
+
+              {[20, 60, 120].map((secs) => {
+                const isSelected = upNextTimingSeconds === secs;
+                return (
+                  <button
+                    key={secs}
+                    type="button"
+                    onClick={() => handleUpNextTimingChange(secs)}
+                    className={`h-7 px-2.5 rounded-[4px] text-[11px] font-mono transition-colors cursor-pointer border ${isSelected
+                      ? 'bg-pink-500/20 text-pink-200 border-pink-400/50 font-semibold'
+                      : 'bg-black/30 text-slate-200 border-white/10 hover:text-white hover:border-white/25'
+                      }`}
+                    title={`Show Up Next modal ${secs} seconds before the video ends`}
+                  >
+                    {secs}s before
+                  </button>
+                );
+              })}
+
+              <div className="flex items-center gap-1 h-7 bg-black/30 border border-white/15 rounded-[4px] px-2 ml-1" title="Custom seconds before video end to show Up Next">
+                <span className="text-slate-500 text-[10px]">Custom</span>
+                <input
+                  type="number"
+                  min="5"
+                  max="600"
+                  step="5"
+                  value={customUpNextTimingInput}
+                  onChange={(e) => {
+                    setCustomUpNextTimingInput(e.target.value);
+                    const parsed = parseInt(e.target.value, 10);
+                    if (!isNaN(parsed) && parsed >= 5 && parsed <= 600) {
+                      handleUpNextTimingChange(parsed);
+                    }
+                  }}
+                  className="w-11 bg-transparent text-white font-mono text-[11px] focus:outline-none text-center"
+                  placeholder="60"
+                />
+                <span className="text-slate-500 text-[10px]">s</span>
+              </div>
+            </div>
           </div>
 
         </div>
@@ -3565,6 +4567,22 @@ export default function MediaServerPlayer({
                 }}
                 className="w-full h-2 accent-[#ffd000] rounded-full appearance-none cursor-pointer bg-white/20"
               />
+            </div>
+
+            {/* Auto Skip Intro / Outro (Mobile) */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={toggleAutoSkipIntro}
+                className={`py-2.5 px-2 rounded-xl liquid-glass-item text-xs font-bold border ${autoSkipIntro ? 'text-sky-400 border-sky-400/40' : 'text-gray-300 border-white/10'}`}
+              >
+                Skip Intro: {autoSkipIntro ? 'On' : 'Off'}
+              </button>
+              <button
+                onClick={toggleAutoSkipOutro}
+                className={`py-2.5 px-2 rounded-xl liquid-glass-item text-xs font-bold border ${autoSkipOutro ? 'text-pink-400 border-pink-400/40' : 'text-gray-300 border-white/10'}`}
+              >
+                Skip Outro: {autoSkipOutro ? 'On' : 'Off'}
+              </button>
             </div>
 
             {/* Theatre Mode (F11 Fullscreen) */}

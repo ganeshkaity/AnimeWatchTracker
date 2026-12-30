@@ -78,7 +78,7 @@ const getMovieInitialScreenCount = () => {
 
 export default function MoviesLibrary() {
   const router = useRouter();
-  const { currentUser, requireWrite } = useAuth();
+  const { currentUser, requireWrite, canWrite } = useAuth();
 
   const [movies, setMovies] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -456,14 +456,16 @@ export default function MoviesLibrary() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAddModal(true)}
-          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer active:scale-95"
-        >
-          <Plus size={15} />
-          <span>Add</span>
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer active:scale-95"
+          >
+            <Plus size={15} />
+            <span>Add</span>
+          </button>
+        )}
       </header>
 
       {/* ── Search & Controls Bar ───────────────────────────────────────────── */}
@@ -624,14 +626,16 @@ export default function MoviesLibrary() {
                 <p className="text-xs text-gray-400 leading-relaxed">
                   Track your local movie collection with automatic TMDB metadata, posters, and playback progress!
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-lg cursor-pointer transition"
-                >
-                  <Plus size={16} />
-                  <span>Add First Movie</span>
-                </button>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(true)}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-black font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-lg cursor-pointer transition"
+                  >
+                    <Plus size={16} />
+                    <span>Add First Movie</span>
+                  </button>
+                )}
               </>
             ) : (
               <>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Sparkles, Film, Play, Tv, Layers } from 'lucide-react';
+import { ChevronRight, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../firebase';
@@ -9,6 +9,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { getLocalMovieGroups, setLocalMovieGroups, getUserId } from '../../../utils/localStore';
 import MediaCard from '../cards/MediaCard';
 import MediaCardSkeleton from '../skeletons/MediaCardSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 const GENRE_ROW_DEFINITIONS = [
   { id: 'action-movies', title: 'Action Movies', filterGenre: 'Action', mediaFilter: 'movie' },
@@ -62,7 +63,6 @@ function EndlessGenreSections({
     }
   }, [visibleCount]);
   const observerTargetRef = useRef(null);
-  const rowRefs = useRef({});
 
   // Sync Movie Groups from localStore and Firestore
   useEffect(() => {
@@ -140,16 +140,6 @@ function EndlessGenreSections({
 
   // Total genre definitions
   const totalMaxRows = GENRE_ROW_DEFINITIONS.length;
-
-  // Helper to scroll horizontal rows
-  const scrollRow = (rowId, direction) => {
-    const el = rowRefs.current[rowId];
-    if (el) {
-      const { scrollLeft, clientWidth } = el;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      el.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
 
   // IntersectionObserver for continuous endless scroll
   useEffect(() => {
@@ -257,34 +247,11 @@ function EndlessGenreSections({
                 <span>View All</span>
                 <ChevronRight size={14} />
               </button>
-              <div className="hidden sm:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => scrollRow(row.id, 'left')}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                  title="Scroll left"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollRow(row.id, 'right')}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                  title="Scroll right"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
             </div>
           </div>
 
           {/* Horizontal Slider with Minimal Gap (gap-1.5 sm:gap-2) */}
-          <div
-            ref={(el) => {
-              if (el) rowRefs.current[row.id] = el;
-            }}
-            className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth select-none"
-          >
+          <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth select-none">
             {row.items.slice(0, 12).map((item) => {
               const coverImg = item.posterUrl || item.posterPath || (item.thumbnailBase64 || null);
               const rating = item.rating || item.score || null;
@@ -344,7 +311,7 @@ function EndlessGenreSections({
                 </div>
               </div>
             )}
-          </div>
+          </HorizontalScrollRow>
         </section>
       ))}
 
@@ -372,34 +339,11 @@ function EndlessGenreSections({
                   <span>View All</span>
                   <ChevronRight size={14} />
                 </button>
-                <div className="hidden sm:flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => scrollRow(groupRow.id, 'left')}
-                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                    title="Scroll left"
-                  >
-                    <ChevronLeft size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollRow(groupRow.id, 'right')}
-                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                    title="Scroll right"
-                  >
-                    <ChevronRight size={18} />
-                  </button>
-                </div>
               </div>
             </div>
 
             {/* Horizontal Slider with Minimal Gap (gap-1.5 sm:gap-2) */}
-            <div
-              ref={(el) => {
-                if (el) rowRefs.current[groupRow.id] = el;
-              }}
-              className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth select-none"
-            >
+            <HorizontalScrollRow className="flex items-start gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2 scroll-smooth select-none">
               {groupRow.items.slice(0, 12).map((item) => {
                 const coverImg = item.posterUrl || item.posterPath || (item.thumbnailBase64 || null);
                 const rating = item.rating || item.score || null;
@@ -454,7 +398,7 @@ function EndlessGenreSections({
                   </div>
                 </div>
               )}
-            </div>
+            </HorizontalScrollRow>
           </section>
         );
       })}

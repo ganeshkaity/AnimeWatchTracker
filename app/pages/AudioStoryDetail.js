@@ -31,7 +31,7 @@ const FLAG_TYPES = [
 ];
 
 export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
-  const { currentUser, requireWrite } = useAuth();
+  const { currentUser, requireWrite, canWrite } = useAuth();
   const { isOffline } = useOffline();
 
   const [story, setStory] = useState(null);
@@ -582,6 +582,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
           </span>
         </div>
 
+        {canWrite && (
         <div className="flex items-center gap-2">
           <button
             onClick={handleRescanFolder}
@@ -623,6 +624,7 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
             <Trash2 size={16} />
           </button>
         </div>
+        )}
       </header>
 
       {/* Rescan Notification Banner */}
@@ -711,11 +713,11 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
               {story.synopsis || story.description || 'No description provided for this audio story.'}
             </p>
 
-            {/* Genres / Tags */}
+            {/* Genres / Tags (single horizontal scrollable row, no scrollbar) */}
             {Array.isArray(story.genres) && story.genres.length > 0 && (
-              <div className="flex flex-wrap justify-center md:justify-start gap-1.5 pt-1">
+              <div className="flex flex-nowrap justify-start md:justify-start items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
                 {story.genres.map(g => (
-                  <span key={g} className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-gray-300">
+                  <span key={g} className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-gray-300 shrink-0">
                     {g}
                   </span>
                 ))}
@@ -749,13 +751,15 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
                   </button>
                 )}
 
-                <button
-                  onClick={handleToggleAllWatched}
-                  className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white flex items-center gap-2 transition cursor-pointer"
-                >
-                  <CheckCheck size={16} />
-                  <span>{completedCount === tracks.length ? 'Mark All Unlistened' : 'Mark All Listened'}</span>
-                </button>
+                {canWrite && (
+                  <button
+                    onClick={handleToggleAllWatched}
+                    className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <CheckCheck size={16} />
+                    <span>{completedCount === tracks.length ? 'Mark All Unlistened' : 'Mark All Listened'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -886,46 +890,52 @@ export default function AudioStoryDetail({ storyId, onBack, onPlayTrack }) {
 
                   {/* Actions Row */}
                   <div className="flex items-center justify-end gap-2 shrink-0">
-                    {/* Flag button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFlaggingTrack(trk);
-                      }}
-                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white transition cursor-pointer"
-                      title="Add Flag"
-                    >
-                      <Bookmark size={15} />
-                    </button>
+                    {canWrite && (
+                      <>
+                        {/* Flag button */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFlaggingTrack(trk);
+                          }}
+                          className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white transition cursor-pointer"
+                          title="Add Flag"
+                        >
+                          <Bookmark size={15} />
+                        </button>
 
-                    {/* Note button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingTrackNote(trk);
-                        setNoteContent(trk.note || '');
-                      }}
-                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white transition cursor-pointer"
-                      title="Track Note"
-                    >
-                      <StickyNote size={15} />
-                    </button>
+                        {/* Note button */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingTrackNote(trk);
+                            setNoteContent(trk.note || '');
+                          }}
+                          className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white transition cursor-pointer"
+                          title="Track Note"
+                        >
+                          <StickyNote size={15} />
+                        </button>
+                      </>
+                    )}
 
                     {/* Toggle Watched */}
-                    <button
-                      type="button"
-                      onClick={(e) => handleToggleTrackWatched(trk, e)}
-                      className={`p-2 rounded-xl border transition cursor-pointer ${
-                        isWatched
-                          ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
-                          : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
-                      }`}
-                      title={isWatched ? 'Mark as Unlistened' : 'Mark as Listened'}
-                    >
-                      <CheckCircle2 size={16} />
-                    </button>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleTrackWatched(trk, e)}
+                        className={`p-2 rounded-xl border transition cursor-pointer ${
+                          isWatched
+                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                            : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
+                        }`}
+                        title={isWatched ? 'Mark as Unlistened' : 'Mark as Listened'}
+                      >
+                        <CheckCircle2 size={16} />
+                      </button>
+                    )}
 
                     {/* Play button */}
                     <button

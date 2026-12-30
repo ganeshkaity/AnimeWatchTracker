@@ -116,7 +116,7 @@ function GalleryImageCard({
 
 export default function WatchlistDetail({ watchlistId, onBack }) {
   const router = useRouter();
-  const { currentUser, requireWrite } = useAuth();
+  const { currentUser, requireWrite, canWrite } = useAuth();
   const userId = currentUser?.uid || getUserId();
 
   const [item, setItem] = useState(() => {
@@ -664,6 +664,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
           <span>Watchlist</span>
         </button>
 
+        {canWrite && (
         <div className="flex items-center gap-2">
 
           <button
@@ -683,6 +684,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             <Trash2 size={15} />
           </button>
         </div>
+        )}
       </header>
 
       {/* ── Hero Banner (Poster + Details) ── */}
@@ -816,55 +818,57 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
               )}
             </div>
 
-            {/* Action Buttons */}
+            {/* Action Buttons (stay in a single row even on narrow screens) */}
             <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-nowrap items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar">
                 {/* Transfer to Main Library Primary Button */}
-                <button
-                  type="button"
-                  onClick={() => setShowTransferModal(true)}
-                  className="px-5 py-2.5 sm:px-6 sm:py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black font-black text-sm flex items-center gap-2 cursor-pointer shadow-lg active:scale-95 transition"
-                >
-                  <HardDrive size={18} />
-                  <span>Transfer to Library</span>
-                </button>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTransferModal(true)}
+                    className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-[4px] bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-lg active:scale-95 transition"
+                  >
+                    <HardDrive size={16} className="shrink-0" />
+                    <span>Transfer to Library</span>
+                  </button>
+                )}
 
-                {/* Trailer Button */}
+                {/* Trailer Button (matching layout height/radius/padding) */}
                 {item.videos?.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setActiveVideo(item.videos[0])}
-                    className="px-4 py-2.5 sm:py-3 rounded-2xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition"
+                    className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-[4px] bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
                   >
-                    <Play size={15} fill="currentColor" />
+                    <Play size={15} fill="currentColor" className="shrink-0" />
                     <span>Watch Trailer</span>
                   </button>
                 )}
               </div>
 
-              {/* Streaming Availability Quick Indicator */}
+              {/* Streaming Availability Quick Indicator (horizontal scroll, no scrollbar) */}
               {item.streamProviders && (
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                  <span className="text-gray-400 font-semibold flex items-center gap-1">
+                <div className="flex flex-nowrap items-center gap-2 pt-1 text-xs overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
+                  <span className="text-gray-400 font-semibold flex items-center gap-1 shrink-0">
                     <Globe size={13} className="text-cyan-400" /> Available on:
                   </span>
                   {/* Need Plan */}
                   {item.streamProviders.needPlan?.map((p, idx) => (
-                    <span key={`plan-${idx}`} className="px-2 py-0.5 rounded-lg bg-purple-500/20 border border-purple-500/30 text-purple-300 font-bold text-[11px] flex items-center gap-1">
+                    <span key={`plan-${idx}`} className="px-2 py-0.5 rounded-lg bg-purple-500/20 border border-purple-500/30 text-purple-300 font-bold text-[11px] flex items-center gap-1 shrink-0">
                       {p.logoUrl && <img src={p.logoUrl} alt={p.name} className="w-3.5 h-3.5 rounded object-cover" />}
                       <span>{p.name}</span>
                     </span>
                   ))}
                   {/* Free */}
                   {item.streamProviders.free?.map((p, idx) => (
-                    <span key={`free-${idx}`} className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-[11px] flex items-center gap-1">
+                    <span key={`free-${idx}`} className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-[11px] flex items-center gap-1 shrink-0">
                       {p.logoUrl && <img src={p.logoUrl} alt={p.name} className="w-3.5 h-3.5 rounded object-cover" />}
                       <span>{p.name} (Free)</span>
                     </span>
                   ))}
                   {/* Rent */}
                   {item.streamProviders.rent?.map((p, idx) => (
-                    <span key={`rent-${idx}`} className="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold text-[11px] flex items-center gap-1">
+                    <span key={`rent-${idx}`} className="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold text-[11px] flex items-center gap-1 shrink-0">
                       {p.logoUrl && <img src={p.logoUrl} alt={p.name} className="w-3.5 h-3.5 rounded object-cover" />}
                       <span>{p.name} (Rent)</span>
                     </span>
@@ -873,13 +877,13 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
               )}
             </div>
 
-            {/* Genres */}
+            {/* Genres (single horizontal scrollable row, no scrollbar) */}
             {Array.isArray(item.genres) && item.genres.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-nowrap items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
                 {item.genres.map((g) => (
                   <span
                     key={g}
-                    className="px-3 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-300 text-xs font-semibold"
+                    className="px-3 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-300 text-xs font-semibold shrink-0"
                   >
                     {g}
                   </span>
@@ -899,14 +903,16 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
               <Sparkles size={17} className="text-amber-400" /> Overview & Storyline
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowEditModal(true)}
-              className="text-xs text-gray-400 hover:text-amber-300 transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
-            >
-              <Edit3 size={12} />
-              <span>Edit Details</span>
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => setShowEditModal(true)}
+                className="text-xs text-gray-400 hover:text-amber-300 transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
+              >
+                <Edit3 size={12} />
+                <span>Edit Details</span>
+              </button>
+            )}
           </div>
 
           {(() => {
@@ -1172,19 +1178,21 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
               <Globe size={17} className="text-cyan-400" /> Where to Watch & Stream
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowEditModal(true)}
-              className="text-xs text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1 cursor-pointer"
-            >
-              <Plus size={13} />
-              <span>Add Stream Links</span>
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => setShowEditModal(true)}
+                className="text-xs text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>Add Stream Links</span>
+              </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div className="flex flex-nowrap gap-3 overflow-x-auto no-scrollbar pb-1 text-xs">
             {/* Category 1: Need Plan / Subscription */}
-            <div className="p-4 rounded-2xl bg-purple-500/5 border border-purple-500/20 space-y-3">
+            <div className="flex-none w-64 sm:w-72 p-4 rounded-2xl bg-purple-500/5 border border-purple-500/20 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-purple-300 flex items-center gap-1.5">
                   <CreditCard size={14} /> Need Plan (Sub)
@@ -1215,7 +1223,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             </div>
 
             {/* Category 2: Rent */}
-            <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-3">
+            <div className="flex-none w-64 sm:w-72 p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-amber-300 flex items-center gap-1.5">
                   <DollarSign size={14} /> Rent
@@ -1246,7 +1254,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             </div>
 
             {/* Category 3: Buy */}
-            <div className="p-4 rounded-2xl bg-blue-500/5 border border-blue-500/20 space-y-3">
+            <div className="flex-none w-64 sm:w-72 p-4 rounded-2xl bg-blue-500/5 border border-blue-500/20 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-blue-300 flex items-center gap-1.5">
                   <DollarSign size={14} /> Buy
@@ -1277,7 +1285,7 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
             </div>
 
             {/* Category 4: Free to Watch */}
-            <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+            <div className="flex-none w-64 sm:w-72 p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-emerald-300 flex items-center gap-1.5">
                   <Eye size={14} /> Free to Watch
@@ -1759,34 +1767,36 @@ export default function WatchlistDetail({ watchlistId, onBack }) {
           >
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <ImageIcon size={16} className="text-amber-400" />
-              Set Artwork as...
+              {canWrite ? 'Set Artwork as...' : 'Artwork Preview'}
             </h3>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleSetArtwork(artworkTargetImage, 'poster')}
-                className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
-              >
-                <span>Set as Poster</span>
-                {item.posterUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetArtwork(artworkTargetImage, 'backdrop')}
-                className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
-              >
-                <span>Set as Backdrop Banner</span>
-                {item.backdropUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetArtwork(artworkTargetImage, 'logo')}
-                className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
-              >
-                <span>Set as Title Logo Art</span>
-                {item.logoUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
-              </button>
-            </div>
+            {canWrite && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleSetArtwork(artworkTargetImage, 'poster')}
+                  className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
+                >
+                  <span>Set as Poster</span>
+                  {item.posterUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetArtwork(artworkTargetImage, 'backdrop')}
+                  className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
+                >
+                  <span>Set as Backdrop Banner</span>
+                  {item.backdropUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetArtwork(artworkTargetImage, 'logo')}
+                  className="w-full p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
+                >
+                  <span>Set as Title Logo Art</span>
+                  {item.logoUrl === artworkTargetImage.url && <Check size={14} className="text-emerald-400" />}
+                </button>
+              </div>
+            )}
             <div className="pt-1 flex justify-end">
               <button
                 type="button"

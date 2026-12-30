@@ -56,6 +56,7 @@ export async function GET(request, { params }) {
     const subtitleTracks = [];
     let videoResolution = null;
     let videoCodec = null;
+    let videoPixFmt = null;
 
     streams.forEach((stream) => {
       const index = stream.index;
@@ -69,6 +70,7 @@ export async function GET(request, { params }) {
           height: stream.height,
         };
         videoCodec = codec;
+        videoPixFmt = stream.pix_fmt || null;
       } else if (stream.codec_type === 'audio') {
         const title = rawTitle || `Audio Track ${audioTracks.length + 1}`;
         audioTracks.push({
@@ -130,6 +132,7 @@ export async function GET(request, { params }) {
           formatName: info.format?.format_name,
           resolution: videoResolution,
           videoCodec,
+          videoPixFmt,
           audioTracks,
           subtitleTracks,
         }

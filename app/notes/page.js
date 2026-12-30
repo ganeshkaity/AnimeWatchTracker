@@ -32,7 +32,7 @@ const stripHtml = (html) => {
 };
 
 export default function NotesPage() {
-  const { currentUser, loading: authLoading, requireWrite } = useAuth();
+  const { currentUser, loading: authLoading, requireWrite, canWrite } = useAuth();
   const { isOffline } = useOffline();
   const router = useRouter();
 
@@ -227,13 +227,15 @@ export default function NotesPage() {
           </div>
         </div>
 
-        <button
-          onClick={handleCreateNote}
-          className="px-4 py-2 bg-neon-gradient hover:brightness-110 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-purple-glow transition-all cursor-pointer"
-        >
-          <Plus size={16} />
-          Create Note
-        </button>
+        {canWrite && (
+          <button
+            onClick={handleCreateNote}
+            className="px-4 py-2 bg-neon-gradient hover:brightness-110 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-purple-glow transition-all cursor-pointer"
+          >
+            <Plus size={16} />
+            Create Note
+          </button>
+        )}
       </header>
 
       {/* Main Content Area */}
@@ -338,7 +340,8 @@ export default function NotesPage() {
                       </span>
                     </div>
 
-                    {/* Actions overlay */}
+                    {/* Actions overlay (writers/admins only) */}
+                    {canWrite && (
                     <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
                       <button
                         onClick={(e) => handleToggleStar(note, e)}
@@ -370,6 +373,7 @@ export default function NotesPage() {
                         <Trash2 size={13} />
                       </button>
                     </div>
+                    )}
                   </div>
 
                   {/* Content details */}

@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Bookmark, ChevronRight, ChevronLeft, Plus } from 'lucide-react';
+import { Bookmark, ChevronRight, Plus } from 'lucide-react';
 import MediaCard from '../cards/MediaCard';
 import MediaRowSkeleton from '../skeletons/MediaRowSkeleton';
+import HorizontalScrollRow from './HorizontalScrollRow';
 
 function WatchlistSection({
   sortedWatchlist = [],
@@ -15,36 +16,6 @@ function WatchlistSection({
   setActiveMobileMenu,
 }) {
   const router = useRouter();
-  const watchlistScrollRef = useRef(null);
-  const isWatchlistDraggingRef = useRef(false);
-  const watchlistStartXRef = useRef(0);
-  const watchlistScrollLeftRef = useRef(0);
-
-  const scrollWatchlist = (direction) => {
-    if (watchlistScrollRef.current) {
-      const { scrollLeft, clientWidth } = watchlistScrollRef.current;
-      const scrollAmount = direction === 'left' ? scrollLeft - clientWidth * 0.75 : scrollLeft + clientWidth * 0.75;
-      watchlistScrollRef.current.scrollTo({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
-
-  const handleWatchlistMouseDown = (e) => {
-    isWatchlistDraggingRef.current = true;
-    watchlistStartXRef.current = e.pageX - (watchlistScrollRef.current?.offsetLeft || 0);
-    watchlistScrollLeftRef.current = watchlistScrollRef.current?.scrollLeft || 0;
-  };
-
-  const handleWatchlistMouseMove = (e) => {
-    if (!isWatchlistDraggingRef.current || !watchlistScrollRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - (watchlistScrollRef.current?.offsetLeft || 0);
-    const walk = (x - watchlistStartXRef.current) * 1.5;
-    watchlistScrollRef.current.scrollLeft = watchlistScrollLeftRef.current - walk;
-  };
-
-  const handleWatchlistMouseUpOrLeave = () => {
-    isWatchlistDraggingRef.current = false;
-  };
 
   return (
     <section id="watchlist" className="space-y-4 scroll-mt-24 dashboard-section-contain">
@@ -68,27 +39,6 @@ function WatchlistSection({
             <span>View All</span>
             <ChevronRight size={14} />
           </button>
-
-          {sortedWatchlist.length > 2 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollWatchlist('left')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll left"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollWatchlist('right')}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer active:scale-95 shadow-sm"
-                title="Scroll right"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -115,14 +65,7 @@ function WatchlistSection({
           </button>
         </div>
       ) : (
-        <div
-          ref={watchlistScrollRef}
-          onMouseDown={handleWatchlistMouseDown}
-          onMouseMove={handleWatchlistMouseMove}
-          onMouseUp={handleWatchlistMouseUpOrLeave}
-          onMouseLeave={handleWatchlistMouseUpOrLeave}
-          className="flex gap-1.5 sm:gap-2 overflow-x-auto py-2 scroll-smooth select-none cursor-grab active:cursor-grabbing no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-        >
+        <HorizontalScrollRow className="flex gap-1.5 sm:gap-2 overflow-x-auto py-2 scroll-smooth select-none no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {sortedWatchlist.slice(0, 10).map((item) => {
             const coverImg = item.posterUrl || (item.images?.posters?.[0]?.url || null);
             const pct = Number(item.progressPercent || item.progressPct || 0);
@@ -172,7 +115,7 @@ function WatchlistSection({
               </span>
             </div>
           </div>
-        </div>
+        </HorizontalScrollRow>
       )}
     </section>
   );
